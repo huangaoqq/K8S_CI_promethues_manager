@@ -1,0 +1,31 @@
+# The agent watches Pods. Prefer a namespaced Role if you only watch the
+# namespace where CI Pods run. The ClusterRole below supports the common case
+# where the dashboard runs in a different namespace but watches only ci-build.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ci-pod-agent
+  namespace: ci-dashboard
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ci-pod-agent-pod-reader
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ci-pod-agent-pod-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ci-pod-agent-pod-reader
+subjects:
+  - kind: ServiceAccount
+    name: ci-pod-agent
+    namespace: ci-dashboard

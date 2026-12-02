@@ -1,0 +1,132 @@
+{% load static %}
+{% load pods_format %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>容量规划 · K8S CI Pod 资源看板</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; min-height: 100vh;
+      background:
+        radial-gradient(1000px 560px at 8% -10%, rgba(14,165,233,0.14), transparent 58%),
+        radial-gradient(820px 480px at 100% 0%, rgba(245,158,11,0.08), transparent 55%),
+        #070b14;
+      color: #e2e8f0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    a { color: inherit; text-decoration: none; }
+    .header-inner, .page-main { max-width: 1700px; margin: 0 auto; padding-left: 1.25rem; padding-right: 1.25rem; }
+    .header-inner { padding-top: 1rem; padding-bottom: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .header-left, .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }
+    .page-main { padding-bottom: 2rem; display: grid; gap: 1rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; height: 2.25rem; padding: 0 0.8rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: #cbd5e1; font-size: 0.72rem; }
+    .btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .btn-primary { border-color: rgba(56,189,248,0.3); background: rgba(56,189,248,0.14); color: #bae6fd; }
+    .panel { border: 1px solid rgba(255,255,255,0.08); background: rgba(2,6,23,0.6); border-radius: 1rem; box-shadow: 0 20px 60px rgba(0,0,0,0.18); }
+    .hero { position: relative; overflow: hidden; padding: 1.2rem; border-color: rgba(245,158,11,0.18); }
+    .hero::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(245,158,11,0.7), transparent); }
+    .hero h1 { margin: 0; font-size: 1.1rem; color: #fff; }
+    .hero p { margin: 0.4rem 0 0; font-size: 0.72rem; color: #64748b; }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin-top: 1rem; }
+    @media (min-width: 1050px) { .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+    .stat { border: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.025); border-radius: 0.75rem; padding: 0.7rem 0.8rem; }
+    .stat-label { font-size: 0.58rem; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; }
+    .stat-value { margin-top: 0.3rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; color: #f1f5f9; }
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; padding: 0.9rem 1rem; }
+    .input { height: 2.25rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.3); padding: 0 0.7rem; font-size: 0.75rem; color: #e2e8f0; outline: none; }
+    .input:focus { border-color: rgba(56,189,248,0.5); box-shadow: 0 0 0 2px rgba(56,189,248,0.1); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.7rem; min-width: 900px; }
+    th { text-align: left; padding: 0.6rem 0.7rem; font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.07em; color: #64748b; border-bottom: 1px solid rgba(255,255,255,0.08); white-space: nowrap; }
+    td { padding: 0.65rem 0.7rem; border-bottom: 1px solid rgba(255,255,255,0.045); vertical-align: top; }
+    tr:hover td { background: rgba(255,255,255,0.025); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .muted { color: #64748b; }
+    .action-up { color: #fda4af; }
+    .action-down { color: #6ee7b7; }
+    .action-keep { color: #93c5fd; }
+    .action-unknown { color: #94a3b8; }
+    .badge { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; border: 1px solid; padding: 0.1rem 0.45rem; font-size: 0.6rem; white-space: nowrap; }
+    .badge-high { border-color: rgba(52,211,153,0.25); background: rgba(52,211,153,0.1); color: #6ee7b7; }
+    .badge-medium { border-color: rgba(251,191,36,0.25); background: rgba(251,191,36,0.1); color: #fde68a; }
+    .badge-low, .badge-none { border-color: rgba(148,163,184,0.2); background: rgba(148,163,184,0.08); color: #94a3b8; }
+    .warn-box { border: 1px solid rgba(251,191,36,0.22); background: rgba(120,53,15,0.18); border-radius: 0.75rem; padding: 0.7rem 0.9rem; font-size: 0.7rem; color: #fde68a; }
+    .error { border: 1px solid rgba(251,113,133,0.28); background: rgba(127,29,29,0.28); border-radius: 0.75rem; padding: 1rem; font-size: 0.8rem; color: #fecdd3; }
+    .empty { padding: 2.5rem; text-align: center; font-size: 0.75rem; color: #64748b; }
+    .foot { font-size: 0.64rem; color: #64748b; line-height: 1.6; }
+    .kpi { font-size: 1.4rem; font-weight: 600; }
+    .llm-result {
+      margin-top: 0.9rem; border: 1px solid rgba(251,191,36,0.18);
+      background: rgba(120,53,15,0.12); border-radius: 0.75rem;
+      padding: 0.9rem 1rem; font-size: 0.75rem; line-height: 1.8;
+      color: #e2e8f0; white-space: pre-wrap; word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <header style="border-bottom:1px solid rgba(255,255,255,0.05); backdrop-filter:blur(12px);">
+    <div class="header-inner">
+      <div class="header-left">
+        <a href="{% if selected_cluster_id %}/?cluster_id={{ selected_cluster_id }}{% else %}/{% endif %}" data-back class="btn">← 返回</a>
+        <div>
+          <p style="margin:0;font-size:0.58rem;letter-spacing:0.18em;text-transform:uppercase;color:#64748b;">Capacity Planning</p>
+          <p style="margin:0.15rem 0 0;font-size:0.85rem;font-weight:600;color:#fff;">集群容量规划</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span style="font-size:0.7rem;color:#94a3b8;">{{ username }}</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main">
+    {% if error %}
+    <div class="error">{{ error }}</div>
+    {% else %}
+    <section class="panel hero">
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
+        <div>
+          <h1>大模型容量分析</h1>
+          <p>
+            {% if selected_cluster_name %}集群 {{ selected_cluster_name }} · {% endif %}
+            {% if llm_analysis %}
+              {{ llm_analysis.created_at_display }} · {{ llm_analysis.provider_label }} / {{ llm_analysis.model }} · 水位快照 {{ llm_analysis.snapshot_count }} 天
+            {% else %}
+              尚未生成。返回首页点击“容量规划”，填写大模型 URL / API Key 并确认后生成。
+            {% endif %}
+          </p>
+        </div>
+        {% if llm_analysis %}
+          {% if llm_analysis.status == "success" %}
+            {% if llm_analysis.cached %}
+            <span class="badge badge-high">Redis 当日缓存</span>
+            {% else %}
+            <span class="badge badge-high">分析完成</span>
+            {% endif %}
+          {% else %}
+          <span class="badge badge-low">分析失败</span>
+          {% endif %}
+        {% endif %}
+      </div>
+      {% if llm_analysis %}
+        {% if llm_analysis.status == "success" %}
+        <div class="llm-result">{{ llm_analysis.result }}</div>
+        {% else %}
+        <div class="error" style="margin-top:0.9rem;">{{ llm_analysis.error|default:"大模型分析失败。" }}</div>
+        {% endif %}
+      {% else %}
+      <div class="foot" style="margin-top:0.9rem;">
+        同一天内重复分析优先使用 Redis 缓存；缓存缺失或过期后才会重新调用大模型。
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </main>
+  <script src="{% static 'pods/js/back.js' %}?v=2" defer></script>
+</body>
+</html>

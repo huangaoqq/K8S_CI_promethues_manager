@@ -1,0 +1,64 @@
+# Example Prometheus recording rules for the cluster watermark dashboard.
+#
+# Install this through your Prometheus rule file / PrometheusRule CRD, then set
+# CLUSTER_WATERMARK.RECORDING_RULES.ENABLED: true in config.yaml.
+#
+# The names must match the CPU_ALL / MEMORY_ALL / CPU_RUNNING / MEMORY_RUNNING
+# values in config.yaml.
+#
+# Multi-cluster: these rules group by the Prometheus `cluster` label. If your
+# metrics use another label (for example `k8s_cluster`), change the grouping
+# and configure the same label in the Web UI cluster settings. If the label is
+# absent, cluster-scoped recording rule queries return no data and the Agent
+# falls back to raw KSM queries (when FALLBACK_TO_RAW_KSM=true).
+groups:
+  - name: ci-pod-dashboard-watermark
+    interval: 1m
+    rules:
+      - record: ci:cluster_pod_requests:cpu_ratio_all
+        expr: |
+          (
+            sum by (cluster) (
+              kube_pod_container_resource_requests{resource="cpu"}
+              and on (namespace, pod)
+              (kube_pod_status_phase{phase=~"Pending|Running"} == 1)
+            )
+            /
+            sum by (cluster) (kube_node_status_allocatable{resource="cpu"})
+          ) * 100
+
+      - record: ci:cluster_pod_requests:memory_ratio_all
+        expr: |
+          (
+            sum by (cluster) (
+              kube_pod_container_resource_requests{resource="memory"}
+              and on (namespace, pod)
+              (kube_pod_status_phase{phase=~"Pending|Running"} == 1)
+            )
+            /
+            sum by (cluster) (kube_node_status_allocatable{resource="memory"})
+          ) * 100
+
+      - record: ci:cluster_pod_requests:cpu_ratio_running
+        expr: |
+          (
+            sum by (cluster) (
+              kube_pod_container_resource_requests{resource="cpu"}
+              and on (namespace, pod)
+              (kube_pod_status_phase{phase="Running"} == 1)
+            )
+            /
+            sum by (cluster) (kube_node_status_allocatable{resource="cpu"})
+          ) * 100
+
+      - record: ci:cluster_pod_requests:memory_ratio_running
+        expr: |
+          (
+            sum by (cluster) (
+              kube_pod_container_resource_requests{resource="memory"}
+              and on (namespace, pod)
+              (kube_pod_status_phase{phase="Running"} == 1)
+            )
+            /
+            sum by (cluster) (kube_node_status_allocatable{resource="memory"})
+          ) * 100

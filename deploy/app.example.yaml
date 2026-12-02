@@ -1,0 +1,242 @@
+# Example only. Replace image, database, secret and ConfigMap values.
+# Production recommendation: use PostgreSQL for the shared DB.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ci-dashboard-config
+  namespace: ci-dashboard
+data:
+  config.yaml: |
+    PROMETHEUS_URL: "http://prometheus.monitoring.svc:9090"
+    PROMETHEUS_USERNAME: ""
+    PROMETHEUS_PASSWORD: ""
+    PROMETHEUS_TIMEOUT_SECONDS: 30
+    PROMETHEUS_VERIFY_SSL: true
+    CACHE_TTL_SECONDS: 30
+    DEFAULT_RETENTION_DAYS: 30
+    MAX_RANGE_HOURS: 8760
+
+    # Multi-cluster note: cluster endpoints, tokens, namespaces and selectors
+    # are configured in /manage/clusters/. These values only seed the default
+    # cluster during migration when its fields are empty.
+    K8S_WATCH:
+      IN_CLUSTER: true
+      KUBECONFIG: ""
+      NAMESPACES:
+        - "ci-build"
+      LABEL_SELECTOR: "env=ci-build"
+      PIPELINE_LABEL: "pipeline"
+      # Pod 上哪个 label 存 CI build/run ID。
+      BUILD_ID_LABEL: "build_id"
+      RESYNC_SECONDS: 120
+      RECONNECT_SECONDS: 5
+      SAMPLE_INTERVAL_SECONDS: 60
+      COLLECTION_DELAY_SECONDS: 30
+      COLLECTION_END_PAD_SECONDS: 120
+      COLLECTION_RETRY_SECONDS: 60
+      COLLECTION_MAX_ATTEMPTS: 20
+      COLLECTION_BATCH_SIZE: 10
+      METRICS_STEP_SECONDS: 30
+      METRICS_MAX_POINTS: 1200
+      CLEANUP_INTERVAL_SECONDS: 3600
+
+
+    # ============================================================================
+    # 集群调度水位与告警
+    # ============================================================================
+
+    # ============================================================================
+    # 安全与 Agent 高可用
+    # ============================================================================
+    SECURITY:
+      # 为空表示允许公网 HTTP(S)，但拒绝回环/内网/保留地址；
+      # 如需内网 Webhook，把主机名加入此列表。
+      WEBHOOK_ALLOWED_HOSTS: []
+      # 谨慎开启；为 true 时允许 Webhook 指向内网地址。
+      WEBHOOK_ALLOW_PRIVATE: false
+
+    AGENT:
+      # Agent 单实例租约与心跳；多副本时只有一个能成为 Leader。
+      LEADER_LEASE_SECONDS: 60
+      HEARTBEAT_INTERVAL_SECONDS: 15
+      LEADER_RETRY_SECONDS: 15
+
+    CLUSTER_WATERMARK:
+      # 24h 水位曲线采样步长
+      STEP_SECONDS: 300
+      # Agent 当前水位告警检查周期
+      ALERT_INTERVAL_SECONDS: 300
+      # 告警 webhook 请求超时
+      ALERT_TIMEOUT_SECONDS: 10
+
+      # 每天凌晨自动生成前一天（及最近 N 天缺失）的水位快照。
+      # 查询历史日期直接读数据库；只有查询“今天”才实时查 Prometheus。
+      DAILY_SNAPSHOT: true
+      SNAPSHOT_CHECK_INTERVAL_SECONDS: 60
+      SNAPSHOT_BACKFILL_DAYS: 2
+      RECORDING_RULES:
+        # 安装 deploy/prometheus-rules.example.yaml 后改为 true，优先读 recording rule。
+        ENABLED: false
+        CPU_ALL: "ci:cluster_pod_requests:cpu_ratio_all"
+        MEMORY_ALL: "ci:cluster_pod_requests:memory_ratio_all"
+        CPU_RUNNING: "ci:cluster_pod_requests:cpu_ratio_running"
+        MEMORY_RUNNING: "ci:cluster_pod_requests:memory_ratio_running"
+        FALLBACK_TO_RAW_KSM: true
+
+    CAPACITY:
+      HISTORY_DAYS: 7
+      TARGET_HEADROOM_PCT: 25
+      NODE_CPU_CORES: 4
+      NODE_MEMORY_GIB: 8
+      NODE_MAX_PODS: 30
+      AZ_COUNT: 3
+      ALLOCATABLE_RATIO: 0.9
+
+    QUERY:
+      CPU_RATE_WINDOW: "2m"
+      DETAIL_MAX_POINTS: 1200
+      DETAIL_STEP_MIN_SECONDS: 15
+      DETAIL_STEP_MAX_SECONDS: 300
+
+    METRICS:
+      CPU_USAGE: container_cpu_usage_seconds_total
+      MEMORY_USAGE: container_memory_working_set_bytes
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ci-dashboard-secrets
+  namespace: ci-dashboard
+type: Opaque
+stringData:
+  DJANGO_SECRET_KEY: "replace-with-a-long-random-secret"
+  # Generate once:
+  # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+  # Losing/changing this key makes saved cluster tokens undecryptable.
+  CLUSTER_CREDENTIAL_KEY: "replace-with-a-fernet-key"
+  DB_NAME: "ci_dashboard"
+  DB_USER: "ci_dashboard"
+  DB_PASSWORD: "replace-me"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ci-dashboard-web
+  namespace: ci-dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ci-dashboard-web
+  template:
+    metadata:
+      labels:
+        app: ci-dashboard-web
+    spec:
+      containers:
+        - name: web
+          image: your-registry/ci-pod-dashboard:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: ci-dashboard-secrets
+          env:
+            - name: RUN_MIGRATIONS
+              value: "true"
+            - name: DJANGO_DEBUG
+              value: "false"
+            - name: DJANGO_COOKIE_SECURE
+              value: "true"
+            - name: DJANGO_CSRF_TRUSTED_ORIGINS
+              value: "https://ci-dashboard.example.com"
+            - name: SESSION_COOKIE_AGE
+              value: "43200"
+            - name: REDIS_URL
+              value: "redis://redis.database.svc:6379/0"
+            - name: DJANGO_ALLOWED_HOSTS
+              value: "ci-dashboard.example.com"
+            - name: CI_DASHBOARD_CONFIG
+              value: "/app/config.yaml"
+            - name: DB_ENGINE
+              value: "django.db.backends.postgresql"
+            - name: DB_HOST
+              value: "postgres.database.svc"
+            - name: DB_PORT
+              value: "5432"
+          volumeMounts:
+            - name: config
+              mountPath: /app/config.yaml
+              subPath: config.yaml
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap:
+            name: ci-dashboard-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ci-dashboard
+  namespace: ci-dashboard
+spec:
+  selector:
+    app: ci-dashboard-web
+  ports:
+    - port: 80
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ci-dashboard-agent
+  namespace: ci-dashboard
+spec:
+  # Exactly one active leader. The agent watches every enabled Cluster in the DB
+  # and owns sampling, collection, cleanup and per-cluster alert loops.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ci-dashboard-agent
+  template:
+    metadata:
+      labels:
+        app: ci-dashboard-agent
+    spec:
+      serviceAccountName: ci-pod-agent
+      containers:
+        - name: agent
+          image: your-registry/ci-pod-dashboard:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "manage.py", "run_agent"]
+          envFrom:
+            - secretRef:
+                name: ci-dashboard-secrets
+          env:
+            - name: RUN_MIGRATIONS
+              value: "false"
+            - name: REDIS_URL
+              value: "redis://redis.database.svc:6379/0"
+            - name: CI_DASHBOARD_CONFIG
+              value: "/app/config.yaml"
+            - name: DB_ENGINE
+              value: "django.db.backends.postgresql"
+            - name: DB_HOST
+              value: "postgres.database.svc"
+            - name: DB_PORT
+              value: "5432"
+          volumeMounts:
+            - name: config
+              mountPath: /app/config.yaml
+              subPath: config.yaml
+      volumes:
+        - name: config
+          configMap:
+            name: ci-dashboard-config

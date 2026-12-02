@@ -1,0 +1,137 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>登录 · K8S CI Pod 资源看板</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      background:
+        radial-gradient(900px 520px at 15% -5%, rgba(14, 165, 233, 0.16), transparent 58%),
+        radial-gradient(760px 460px at 100% 10%, rgba(244, 63, 94, 0.09), transparent 55%),
+        #070b14;
+    }
+    .login-shell {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5rem 1rem;
+    }
+    .login-card {
+      position: relative;
+      width: 100%;
+      max-width: 24rem;
+      padding: 1.75rem;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 1rem;
+      background: rgba(2, 6, 23, 0.88);
+      box-shadow: 0 30px 90px rgba(2, 6, 23, 0.65);
+    }
+    .login-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.75), transparent);
+    }
+    .login-head { display: flex; align-items: center; gap: 0.75rem; }
+    .login-icon {
+      display: flex;
+      height: 2.75rem;
+      width: 2.75rem;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      border-radius: 0.75rem;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .login-title { font-size: 1rem; font-weight: 600; color: #fff; letter-spacing: -0.01em; }
+    .login-sub { margin-top: 0.125rem; font-size: 0.7rem; color: #64748b; }
+    .login-error {
+      margin-top: 1.25rem;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(251, 113, 133, 0.25);
+      background: rgba(127, 29, 29, 0.3);
+      padding: 0.5rem 0.75rem;
+      font-size: 0.75rem;
+      color: #fecdd3;
+    }
+    .login-form { margin-top: 1.5rem; display: grid; gap: 1rem; }
+    .login-label { display: block; font-size: 0.7rem; color: #94a3b8; font-weight: 500; }
+    .login-input {
+      margin-top: 0.35rem;
+      width: 100%;
+      height: 2.5rem;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.3);
+      padding: 0 0.75rem;
+      font-size: 0.875rem;
+      color: #f1f5f9;
+      outline: none;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .login-input:focus {
+      border-color: rgba(56, 189, 248, 0.5);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.1);
+    }
+    .login-button {
+      height: 2.5rem;
+      width: 100%;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(125, 211, 252, 0.3);
+      background: rgba(56, 189, 248, 0.15);
+      color: #e0f2fe;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 140ms ease;
+    }
+    .login-button:hover { background: rgba(56, 189, 248, 0.25); }
+    .login-foot { margin-top: 1.25rem; text-align: center; font-size: 0.625rem; color: #475569; }
+  </style>
+</head>
+<body class="text-slate-200 antialiased">
+  <div class="login-shell">
+  <main class="login-card">
+    <div class="login-head">
+      <div class="login-icon">
+        <svg class="h-5 w-5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M4 19V9m5 10V5m5 14v-7m5 7V3" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="login-title">K8S CI Pod 资源看板</h1>
+        <p class="login-sub">请使用管理员分配的账号登录</p>
+      </div>
+    </div>
+
+    {% if error %}
+    <p class="login-error">{{ error }}</p>
+    {% endif %}
+
+    <form method="post" class="login-form">
+      {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <label>
+        <span class="login-label">用户名</span>
+        <input class="login-input" name="username" value="{{ username }}" autocomplete="username" autofocus required>
+      </label>
+      <label>
+        <span class="login-label">密码</span>
+        <input class="login-input" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="login-button">登录</button>
+    </form>
+
+    <p class="login-foot">首次登录后需要修改初始密码</p>
+  </main>
+  </div>
+</body>
+</html>

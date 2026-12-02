@@ -1,0 +1,512 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>CI Pod 资源看板</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    html { scrollbar-color: #334155 #0f172a; }
+    body {
+      background:
+        radial-gradient(1100px 600px at 12% -10%, rgba(14, 165, 233, 0.13), transparent 58%),
+        radial-gradient(900px 520px at 100% 0%, rgba(244, 63, 94, 0.08), transparent 55%),
+        #070b14;
+    }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.7); }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; border: 2px solid #0f172a; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .table-wrap { max-height: 56vh; overflow: auto; position: relative; }
+    .table-wrap thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: rgba(2, 6, 23, 0.96);
+      backdrop-filter: blur(8px);
+    }
+    .preset-btn { transition: all 140ms ease; }
+    .preset-btn.is-active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.95), rgba(14, 165, 233, 0.8));
+      border-color: rgba(125, 211, 252, 0.8);
+      color: #020617;
+      box-shadow: 0 0 22px rgba(14, 165, 233, 0.2);
+    }
+    .custom-range.is-active {
+      border-color: rgba(56, 189, 248, 0.4);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.15);
+    }
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.75);
+      cursor: pointer;
+    }
+    @keyframes loading-sweep {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(420%); }
+    }
+    #loading-bar-inner { animation: loading-sweep 1.15s ease-in-out infinite; }
+    @keyframes pulse-soft {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+    .skeleton-row { animation: pulse-soft 1.6s ease-in-out infinite; }
+    .category-card { border-color: color-mix(in srgb, var(--cat-color) 24%, transparent); }
+    .category-topline { background: linear-gradient(90deg, transparent, var(--cat-color), transparent); opacity: 0.65; }
+    .category-icon {
+      color: var(--cat-color);
+      background: color-mix(in srgb, var(--cat-color) 12%, transparent);
+      border-color: color-mix(in srgb, var(--cat-color) 24%, transparent);
+    }
+    .category-count {
+      color: var(--cat-color);
+      background: color-mix(in srgb, var(--cat-color) 10%, transparent);
+      border-color: color-mix(in srgb, var(--cat-color) 24%, transparent);
+    }
+    .category-dot { background: var(--cat-color); }
+    .category-legend-item { color: var(--cat-color); }
+    .category-rule { color: color-mix(in srgb, var(--cat-color) 78%, white); }
+  </style>
+</head>
+<body class="min-h-screen text-slate-200 antialiased selection:bg-sky-400/30">
+  <div id="loading-bar" class="fixed inset-x-0 top-0 z-50 hidden h-0.5 overflow-hidden bg-sky-500/15">
+    <div id="loading-bar-inner" class="h-full w-1/3 bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.8)]"></div>
+  </div>
+
+  <header class="border-b border-white/5 bg-[#070b14]/75 backdrop-blur-xl">
+    <div class="mx-auto max-w-[1840px] px-4 sm:px-6">
+      <div class="flex flex-col gap-3 py-5 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-400/10 shadow-lg shadow-sky-950/30">
+            <svg class="h-5 w-5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 19V9m5 10V5m5 14v-7m5 7V3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight text-white">K8S CI Pod 资源分析</h1>
+            <p class="mt-0.5 text-xs text-slate-500">Watch 事件驱动采集 · Pod 结束后自动计算并持久化</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
+          <span class="inline-flex items-center gap-2">
+            <span class="relative flex h-2 w-2">
+              <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-50"></span>
+              <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-400"></span>
+            </span>
+            K8s Watch + Prometheus
+          </span>
+          <span class="hidden h-3 w-px bg-white/10 sm:block"></span>
+          <label class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400">
+            <span>集群</span>
+            <select id="cluster-select" class="max-w-[190px] bg-transparent text-[11px] text-slate-200 outline-none">
+              <option value="">加载中…</option>
+            </select>
+          </label>
+          <span class="hidden h-3 w-px bg-white/10 sm:block"></span>
+          <a href="/password/change/" class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400 transition hover:border-sky-400/30 hover:bg-sky-400/10 hover:text-sky-200">{{ username }}</a>
+          <form method="post" action="/logout/">{% csrf_token %}<button type="submit" class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400 transition hover:bg-white/10 hover:text-slate-200">退出</button></form>
+        </div>
+      </div>
+      <nav class="flex flex-wrap items-center gap-2 border-t border-white/5" style="padding-top:0.625rem;padding-bottom:0.625rem;" aria-label="功能导航">
+        <a href="/pipeline-specs" id="pipeline-spec-link" data-cluster-nav="/pipeline-specs" style="white-space:nowrap;" class="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/20 bg-emerald-400/5 px-2 py-1 text-[11px] text-emerald-300 transition hover:border-emerald-400/40 hover:bg-emerald-400/10">
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M4 7h16M4 12h10M4 17h7" stroke-linecap="round"/>
+          </svg>
+          生成流水线规格优化清单
+        </a>
+        {% if permissions.can_view_watermark %}
+        <a href="/cluster" data-cluster-nav="/cluster" class="inline-flex items-center gap-1.5 rounded-md border border-sky-400/20 bg-sky-400/5 px-2 py-1 text-[11px] text-sky-300 transition hover:border-sky-400/40 hover:bg-sky-400/10">
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M4 19V9m5 10V5m5 14v-7m5 7V3" stroke-linecap="round"/>
+          </svg>
+          集群水位
+        </a>
+        <a href="/capacity" id="capacity-llm-link" data-cluster-nav="/capacity" class="inline-flex items-center gap-1.5 rounded-md border border-amber-400/20 bg-amber-400/5 px-2 py-1 text-[11px] text-amber-300 transition hover:border-amber-400/40 hover:bg-amber-400/10">
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M4 19V9m5 10V5m5 14v-7m5 7V3" stroke-linecap="round"/>
+          </svg>
+          容量规划
+        </a>
+        {% endif %}
+        {% if is_admin %}
+        <a href="/manage/clusters/" class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400 transition hover:border-sky-400/30 hover:bg-sky-400/10 hover:text-sky-200">集群管理</a>
+        <a href="/manage/users/" class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400 transition hover:border-sky-400/30 hover:bg-sky-400/10 hover:text-sky-200">用户管理</a>
+        {% endif %}
+        <span style="margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
+          {% if permissions.can_manage_categories %}
+          <button id="categories-btn" type="button" class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400 transition hover:border-sky-400/30 hover:bg-sky-400/10 hover:text-sky-200">
+            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 7h16M4 12h10M4 17h7" stroke-linecap="round"/>
+            </svg>
+            分类规则
+          </button>
+          {% endif %}
+          {% if permissions.can_manage_retention %}
+          <button id="settings-btn" type="button" class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-400 transition hover:border-sky-400/30 hover:bg-sky-400/10 hover:text-sky-200">
+            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke-linecap="round"/>
+              <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V20h-3v-.09A1.7 1.7 0 0 0 10.7 18.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 0 0 7.04 14.7a1.7 1.7 0 0 0-1.56-1.03H5v-3h.09A1.7 1.7 0 0 0 6.6 9.64a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.12-2.12.06.06A1.7 1.7 0 0 0 10.26 5.3 1.7 1.7 0 0 0 11.3 3.74V3.65h3v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.12 2.12-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.56 1.03H21v3h-.09A1.7 1.7 0 0 0 19.4 15Z" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            保留 <span id="retention-label">30</span> 天
+          </button>
+          {% endif %}
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1840px] space-y-5 px-4 py-5 sm:px-6 lg:py-6">
+    <div id="agent-offline-banner" class="hidden rounded-xl border border-amber-400/25 bg-amber-950/20 p-4">
+      <div class="flex items-start gap-3">
+        <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 8v4m0 4h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <p class="text-xs font-medium text-amber-200">Agent 离线</p>
+          <p class="mt-1 text-[11px] text-amber-100/70">Watch、运行中采样、完成采集和告警可能不会继续。最后心跳：<span id="agent-last-heartbeat">—</span></p>
+        </div>
+      </div>
+    </div>
+
+    <section class="rounded-2xl border border-white/10 bg-slate-950/55 p-4 shadow-2xl shadow-black/20 backdrop-blur">
+      <div class="flex flex-col gap-4 2xl:flex-row 2xl:items-end 2xl:justify-between">
+        <div class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="mr-1 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-500">时间范围</span>
+            <div id="preset-buttons" class="inline-flex rounded-lg border border-white/10 bg-black/20 p-1">
+              <button type="button" data-hours="1" class="preset-btn is-active rounded-md border border-transparent px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white">最近 1h</button>
+              <button type="button" data-hours="6" class="preset-btn rounded-md border border-transparent px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white">最近 6h</button>
+              <button type="button" data-hours="24" class="preset-btn rounded-md border border-transparent px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white">最近 24h</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <div id="custom-range" class="flex flex-wrap items-end gap-2 rounded-lg border border-transparent p-0.5 transition-all">
+              <label class="flex flex-col gap-1">
+                <span class="text-[10px] uppercase tracking-wider text-slate-500">自定义开始</span>
+                <input id="custom-start" type="datetime-local" class="h-9 rounded-lg border border-white/10 bg-black/30 px-2.5 text-xs text-slate-200 outline-none transition focus:border-sky-400/50 focus:ring-2 focus:ring-sky-400/10">
+              </label>
+              <span class="pb-2 text-xs text-slate-600">至</span>
+              <label class="flex flex-col gap-1">
+                <span class="text-[10px] uppercase tracking-wider text-slate-500">自定义结束</span>
+                <input id="custom-end" type="datetime-local" class="h-9 rounded-lg border border-white/10 bg-black/30 px-2.5 text-xs text-slate-200 outline-none transition focus:border-sky-400/50 focus:ring-2 focus:ring-sky-400/10">
+              </label>
+              <button id="apply-custom" type="button" class="h-9 rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-medium text-slate-300 transition hover:border-sky-400/30 hover:bg-sky-400/10 hover:text-sky-200">应用</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 2xl:justify-end">
+          <div class="min-w-0 text-right">
+            <p id="range-text" class="font-mono text-[11px] text-slate-400">—</p>
+            <p class="mt-0.5 text-[10px] text-slate-600">更新于 <span id="generated-at">—</span></p>
+          </div>
+          <button id="refresh-btn" type="button" class="inline-flex h-9 items-center gap-2 rounded-lg border border-sky-400/25 bg-sky-400/10 px-3.5 text-xs font-medium text-sky-200 transition hover:border-sky-300/40 hover:bg-sky-400/15">
+            <svg id="refresh-icon" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            刷新数据
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/5 pt-3 text-[11px] text-slate-500">
+        <span class="text-slate-500">{% if permissions.can_manage_categories %}分类规则可在右上角「分类规则」中配置{% else %}分类规则由管理员统一配置{% endif %}</span>
+        <div id="category-legend" class="flex flex-wrap items-center gap-x-4 gap-y-1"></div>
+        <span class="text-slate-600 sm:ml-auto">已结束 Pod 显示全生命周期精确峰值；运行中 Pod 显示截至当前峰值</span>
+      </div>
+    </section>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.025] px-4 py-3">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+        <span class="text-slate-500">当前窗口 Pod</span>
+        <span class="font-mono text-base font-semibold text-white"><span id="total-count">0</span><span class="ml-1 text-[10px] font-normal text-slate-600">pods</span></span>
+        <span class="hidden h-4 w-px bg-white/10 sm:block"></span>
+        <div id="summary-categories" class="flex flex-wrap items-center gap-x-4 gap-y-1"></div>
+      </div>
+      <p class="text-[10px] text-slate-600">数据短时间缓存，刷新不会对 Prometheus 造成高频压力</p>
+    </div>
+
+    <div id="error-box" class="hidden rounded-xl border border-rose-400/30 bg-rose-950/30 p-4" role="alert" aria-live="polite">
+      <div class="flex items-start gap-3">
+        <svg class="mt-0.5 h-5 w-5 shrink-0 text-rose-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 9v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-medium text-rose-200">数据加载失败</p>
+          <p data-error-message class="mt-1 break-words text-xs text-rose-200/80"></p>
+          <details data-error-detail-wrap class="mt-2 hidden">
+            <summary class="cursor-pointer text-[11px] text-rose-300/70">查看技术细节</summary>
+            <pre data-error-detail class="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 p-2 font-mono text-[10px] text-rose-200/60"></pre>
+          </details>
+        </div>
+        <button id="retry-btn" type="button" class="shrink-0 rounded-lg border border-rose-300/25 bg-rose-400/10 px-3 py-1.5 text-xs font-medium text-rose-100 transition hover:bg-rose-400/20">重试</button>
+      </div>
+    </div>
+
+    <div id="warning-box" class="hidden rounded-xl border border-amber-400/25 bg-amber-950/20 p-4">
+      <div class="flex items-start gap-3">
+        <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 8v4m0 4h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" stroke-linecap="round"/>
+        </svg>
+        <ul id="warning-list" class="space-y-1 text-xs text-amber-100/80"></ul>
+      </div>
+    </div>
+
+    <section id="category-groups" class="grid grid-cols-1 gap-5">
+      <div class="rounded-2xl border border-white/5 bg-slate-950/50 px-4 py-10 text-center text-xs text-slate-500">正在加载分类看板…</div>
+    </section>
+
+    <footer class="flex flex-col gap-2 border-t border-white/5 py-5 text-[10px] text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+      <p>已完成 Pod 展示全生命周期峰值；运行中 Pod 展示截至当前峰值。{% if permissions.can_manage_categories or permissions.can_manage_retention %}分类规则与数据保留可在右上角配置。{% endif %}</p>
+      <p class="font-mono">CI Pod Resource Board</p>
+    </footer>
+  </main>
+
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div data-settings-close class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-slate-950 p-5 shadow-2xl shadow-black/50">
+      <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/60 to-transparent"></div>
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="settings-title" class="text-sm font-semibold text-white">数据保留设置</h2>
+          <p class="mt-1 text-[11px] text-slate-500">对所有集群统一生效：控制已结束 Pod 记录、水位快照、周期水位采样和大模型容量分析的保存时长</p>
+        </div>
+        <button type="button" data-settings-close class="rounded-md p-1 text-slate-500 transition hover:bg-white/5 hover:text-white" aria-label="关闭">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="mt-5">
+        <label for="retention-days" class="text-[11px] font-medium text-slate-400">保留天数</label>
+        <div class="mt-2 flex items-center gap-2">
+          <input id="retention-days" type="number" min="1" max="3650" step="1" class="h-10 w-32 rounded-lg border border-white/10 bg-black/30 px-3 font-mono text-sm text-white outline-none transition focus:border-sky-400/50 focus:ring-2 focus:ring-sky-400/10">
+          <span class="text-xs text-slate-500">天</span>
+          <span class="ml-auto text-[10px] text-slate-600">默认 30 天 · 范围 1~3650</span>
+        </div>
+        <p id="settings-message" class="mt-3 hidden rounded-lg border px-3 py-2 text-[11px]"></p>
+        <p class="mt-3 text-[10px] leading-5 text-slate-600">运行中的 Pod 不会因保留期被删除；已结束 Pod 记录、所有集群的每日水位快照、周期水位采样和大模型容量分析会按此天数由后台定期清理。修改后 Agent 下一轮清理生效。</p>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" data-settings-close class="h-9 rounded-lg border border-white/10 bg-white/5 px-4 text-xs text-slate-300 transition hover:bg-white/10">取消</button>
+        <button id="settings-save" type="button" class="h-9 rounded-lg border border-sky-400/25 bg-sky-400/10 px-4 text-xs font-medium text-sky-200 transition hover:border-sky-300/40 hover:bg-sky-400/15">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="categories-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="categories-title">
+    <div data-categories-close class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"></div>
+    <div class="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950 shadow-2xl shadow-black/50">
+      <div class="flex items-start justify-between gap-3 border-b border-white/5 px-5 py-4">
+        <div>
+          <h2 id="categories-title" class="text-sm font-semibold text-white">资源分类规则</h2>
+          <p class="mt-1 text-[11px] text-slate-500">按优先级匹配，命中第一条规则即停止；删除分类不会删除 Pod 记录。</p>
+        </div>
+        <button type="button" data-categories-close class="rounded-md p-1 text-slate-500 transition hover:bg-white/5 hover:text-white" aria-label="关闭">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[1.15fr_.85fr]">
+        <div class="border-b border-white/5 p-5 lg:border-b-0 lg:border-r">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-xs font-semibold text-slate-200">已配置分类</h3>
+            <button id="category-new" type="button" class="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300 transition hover:bg-white/10">+ 新建分类</button>
+          </div>
+          <div id="category-list" class="mt-4 space-y-2.5">
+            <p class="text-xs text-slate-500">正在加载分类…</p>
+          </div>
+        </div>
+        <div class="p-5">
+          <h3 id="category-form-title" class="text-xs font-semibold text-slate-200">新建分类</h3>
+          <form id="category-form" class="mt-4 space-y-3">
+            <input id="category-id" type="hidden">
+            <label class="block">
+              <span class="text-[11px] text-slate-400">分类名称</span>
+              <input id="category-name" type="text" maxlength="64" required class="mt-1.5 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-3 text-xs text-white outline-none transition focus:border-sky-400/50 focus:ring-2 focus:ring-sky-400/10">
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="block">
+                <span class="text-[11px] text-slate-400">CPU 阈值 %</span>
+                <input id="category-cpu" type="number" min="0" max="1000" step="0.1" placeholder="留空表示不判断" class="mt-1.5 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-3 font-mono text-xs text-white outline-none transition focus:border-sky-400/50 focus:ring-2 focus:ring-sky-400/10">
+              </label>
+              <label class="block">
+                <span class="text-[11px] text-slate-400">Memory 阈值 %</span>
+                <input id="category-memory" type="number" min="0" max="1000" step="0.1" placeholder="留空表示不判断" class="mt-1.5 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-3 font-mono text-xs text-white outline-none transition focus:border-sky-400/50 focus:ring-2 focus:ring-sky-400/10">
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="block">
+                <span class="text-[11px] text-slate-400">比较方式</span>
+                <select id="category-operator" class="mt-1.5 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2 text-xs text-white outline-none focus:border-sky-400/50">
+                  <option value="gte">≥ 大于等于</option>
+                  <option value="lt">&lt; 小于</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] text-slate-400">匹配逻辑</span>
+                <select id="category-logic" class="mt-1.5 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2 text-xs text-white outline-none focus:border-sky-400/50">
+                  <option value="any">任一资源满足</option>
+                  <option value="all">全部资源满足</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="block">
+                <span class="text-[11px] text-slate-400">优先级（越小越先）</span>
+                <input id="category-priority" type="number" min="0" max="10000" step="1" value="100" class="mt-1.5 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-3 font-mono text-xs text-white outline-none transition focus:border-sky-400/50 focus:ring-2 focus:ring-sky-400/10">
+              </label>
+              <label class="block">
+                <span class="text-[11px] text-slate-400">颜色</span>
+                <input id="category-color" type="color" value="#38bdf8" class="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-white/10 bg-black/30 p-1.5">
+              </label>
+            </div>
+            <label class="flex items-start gap-2 rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">
+              <input id="category-fallback" type="checkbox" class="mt-0.5 h-3.5 w-3.5 rounded border-white/20 bg-black/30">
+              <span>
+                <span class="block text-[11px] text-slate-300">作为兜底分类</span>
+                <span class="mt-0.5 block text-[10px] text-slate-500">兜底分类忽略阈值，在其他规则都未命中时匹配。</span>
+              </span>
+            </label>
+            <p class="text-[10px] leading-4 text-slate-600">普通分类至少填写一个阈值。Pod 比例无法计算时视为未命中该条件；删除分类后，已有 Pod 会按剩余规则重新分类。</p>
+            <p id="category-message" class="hidden rounded-lg border px-3 py-2 text-[11px]"></p>
+            <div class="flex justify-end gap-2 pt-1">
+              <button id="category-reset" type="button" class="h-9 rounded-lg border border-white/10 bg-white/5 px-4 text-xs text-slate-300 transition hover:bg-white/10">重置</button>
+              <button id="category-save" type="submit" class="h-9 rounded-lg border border-sky-400/25 bg-sky-400/10 px-4 text-xs font-medium text-sky-200 transition hover:border-sky-300/40 hover:bg-sky-400/15">保存分类</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pipeline-spec-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="pipeline-spec-title">
+    <div data-pipeline-spec-close class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-slate-950 p-5 shadow-2xl shadow-black/50">
+      <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/60 to-transparent"></div>
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="pipeline-spec-title" class="text-sm font-semibold text-white">生成流水线规格优化清单</h2>
+          <p class="mt-1 text-[11px] text-slate-500">规则基于 Pod 全生命周期峰值占当前 request 的百分比。</p>
+        </div>
+        <button type="button" data-pipeline-spec-close class="rounded-md p-1 text-slate-500 transition hover:bg-white/5 hover:text-white" aria-label="关闭">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <form id="pipeline-spec-form" class="mt-5 space-y-4">
+        <div class="rounded-lg border border-white/5 bg-white/[0.02] p-3">
+          <p class="text-[11px] font-medium text-slate-300">CPU</p>
+          <div class="mt-2 grid grid-cols-3 gap-3">
+            <label class="block">
+              <span class="text-[10px] text-slate-500">最大安全阈值 %</span>
+              <input id="pipeline-cpu-max" type="number" min="0" max="1000" step="0.1" value="80" class="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 font-mono text-xs text-white outline-none transition focus:border-emerald-400/50 focus:ring-2 focus:ring-emerald-400/10">
+            </label>
+            <label class="block">
+              <span class="text-[10px] text-slate-500">最小安全阈值 %</span>
+              <input id="pipeline-cpu-min" type="number" min="0" max="1000" step="0.1" value="30" class="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 font-mono text-xs text-white outline-none transition focus:border-emerald-400/50 focus:ring-2 focus:ring-emerald-400/10">
+            </label>
+            <label class="block">
+              <span class="text-[10px] text-slate-500">建议值 %</span>
+              <input id="pipeline-cpu-suggested" type="number" min="0.1" max="1000" step="0.1" value="60" class="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 font-mono text-xs text-white outline-none transition focus:border-emerald-400/50 focus:ring-2 focus:ring-emerald-400/10">
+            </label>
+          </div>
+        </div>
+        <div class="rounded-lg border border-white/5 bg-white/[0.02] p-3">
+          <p class="text-[11px] font-medium text-slate-300">Memory</p>
+          <div class="mt-2 grid grid-cols-3 gap-3">
+            <label class="block">
+              <span class="text-[10px] text-slate-500">最大安全阈值 %</span>
+              <input id="pipeline-memory-max" type="number" min="0" max="1000" step="0.1" value="80" class="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 font-mono text-xs text-white outline-none transition focus:border-violet-400/50 focus:ring-2 focus:ring-violet-400/10">
+            </label>
+            <label class="block">
+              <span class="text-[10px] text-slate-500">最小安全阈值 %</span>
+              <input id="pipeline-memory-min" type="number" min="0" max="1000" step="0.1" value="30" class="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 font-mono text-xs text-white outline-none transition focus:border-violet-400/50 focus:ring-2 focus:ring-violet-400/10">
+            </label>
+            <label class="block">
+              <span class="text-[10px] text-slate-500">建议值 %</span>
+              <input id="pipeline-memory-suggested" type="number" min="0.1" max="1000" step="0.1" value="60" class="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 font-mono text-xs text-white outline-none transition focus:border-violet-400/50 focus:ring-2 focus:ring-violet-400/10">
+            </label>
+          </div>
+        </div>
+        <p class="text-[10px] leading-5 text-slate-600">
+          峰值 / request 百分比高于最大安全阈值或低于最小安全阈值时，建议 request = 峰值 ÷ (建议值% / 100)。
+          建议值表示希望达到的“峰值 / request”目标比例。仅统计已结束 Pod。
+        </p>
+        <p id="pipeline-spec-message" class="hidden rounded-lg border px-3 py-2 text-[11px]"></p>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-pipeline-spec-close class="h-9 rounded-lg border border-white/10 bg-white/5 px-4 text-xs text-slate-300 transition hover:bg-white/10">取消</button>
+          <button id="pipeline-spec-save" type="submit" class="h-9 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-4 text-xs font-medium text-emerald-200 transition hover:border-emerald-300/40 hover:bg-emerald-400/15">确定并生成</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% if permissions.can_manage_alerts %}
+  <div id="capacity-llm-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="capacity-llm-title">
+    <div data-capacity-llm-close class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-slate-950 p-5 shadow-2xl shadow-black/50">
+      <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent"></div>
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="capacity-llm-title" class="text-sm font-semibold text-white">容量规划 · 大模型分析</h2>
+          <p class="mt-1 text-[11px] text-slate-500">读取数据库中的全部水位快照，发送给 OpenAI 兼容大模型生成容量建议。</p>
+        </div>
+        <button type="button" data-capacity-llm-close class="rounded-md p-1 text-slate-500 transition hover:bg-white/5 hover:text-white" aria-label="关闭">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <form id="capacity-llm-form" class="mt-5 space-y-4">
+        <label class="block">
+          <span class="text-[11px] text-slate-400">大模型提供商</span>
+          <select id="capacity-llm-provider" class="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-black/30 px-3 text-xs text-white outline-none transition focus:border-amber-400/50">
+            <option value="deepseek">DeepSeek</option>
+            <option value="qwen">千问</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="text-[11px] text-slate-400">大模型 URL</span>
+          <input id="capacity-llm-url" type="url" required placeholder="https://api.deepseek.com 或 https://host/v1" class="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-black/30 px-3 font-mono text-xs text-white outline-none transition focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10">
+          <span class="mt-1 block text-[10px] text-slate-600">OpenAI 兼容地址；未以 /chat/completions 结尾时会自动补全。</span>
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block">
+            <span class="text-[11px] text-slate-400">模型名</span>
+            <input id="capacity-llm-model" type="text" required class="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-black/30 px-3 font-mono text-xs text-white outline-none transition focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10">
+          </label>
+          <label class="block">
+            <span class="text-[11px] text-slate-400">超时（秒）</span>
+            <input id="capacity-llm-timeout" type="number" min="5" max="300" step="1" required class="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-black/30 px-3 font-mono text-xs text-white outline-none transition focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10">
+          </label>
+        </div>
+        <label class="block">
+          <span class="text-[11px] text-slate-400">API Key</span>
+          <input id="capacity-llm-key" type="password" autocomplete="new-password" placeholder="留空则保持已保存的 Key" class="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-black/30 px-3 font-mono text-xs text-white outline-none transition focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10">
+          <span id="capacity-llm-key-hint" class="mt-1 block text-[10px] text-slate-600">API Key 加密保存在数据库；也可通过 LLM_API_KEY / QWEN_API_KEY 环境变量提供。</span>
+        </label>
+        <div class="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2 text-[10px] leading-5 text-slate-500">
+          点击“开始分析”后会立即拉取全部水位快照并请求大模型，通常需要数秒到一分钟。
+        </div>
+        <p id="capacity-llm-message" class="hidden rounded-lg border px-3 py-2 text-[11px]"></p>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-capacity-llm-close class="h-9 rounded-lg border border-white/10 bg-white/5 px-4 text-xs text-slate-300 transition hover:bg-white/10">取消</button>
+          <button id="capacity-llm-submit" type="submit" class="h-9 rounded-lg border border-amber-400/25 bg-amber-400/10 px-4 text-xs font-medium text-amber-200 transition hover:border-amber-300/40 hover:bg-amber-400/15">开始分析</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+  <script src="{% static 'pods/js/common.js' %}?v=10" defer></script>
+  <script src="{% static 'pods/js/dashboard.js' %}?v=12" defer></script>
+  <script src="{% static 'pods/js/pipeline_spec_modal.js' %}?v=3" defer></script>
+  <script src="{% static 'pods/js/capacity_llm_modal.js' %}?v=3" defer></script>
+</body>
+</html>

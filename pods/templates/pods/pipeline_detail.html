@@ -1,0 +1,231 @@
+{% load static %}
+{% load pods_format %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{{ data.pipeline|default:"流水线" }} · 资源优化明细</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; min-height: 100vh;
+      background:
+        radial-gradient(1000px 560px at 8% -10%, rgba(14,165,233,0.14), transparent 58%),
+        radial-gradient(820px 480px at 100% 0%, rgba(168,85,247,0.08), transparent 55%),
+        #070b14;
+      color: #e2e8f0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    a { color: inherit; text-decoration: none; }
+    .header-inner, .page-main { max-width: 1840px; margin: 0 auto; padding-left: 1.25rem; padding-right: 1.25rem; }
+    .header-inner { padding-top: 1rem; padding-bottom: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .header-left, .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }
+    .page-main { padding-bottom: 2rem; display: grid; gap: 1rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; height: 2.25rem; padding: 0 0.8rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: #cbd5e1; font-size: 0.72rem; }
+    .btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .panel { border: 1px solid rgba(255,255,255,0.08); background: rgba(2,6,23,0.6); border-radius: 1rem; box-shadow: 0 20px 60px rgba(0,0,0,0.18); }
+    .hero { position: relative; overflow: hidden; padding: 1.2rem; border-color: rgba(56,189,248,0.18); }
+    .hero::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.75), transparent); }
+    .hero h1 { margin: 0; font-size: 1.1rem; color: #fff; word-break: break-all; }
+    .hero p { margin: 0.4rem 0 0; font-size: 0.72rem; color: #64748b; }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin-top: 1rem; }
+    @media (min-width: 1050px) { .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+    .stat { border: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.025); border-radius: 0.75rem; padding: 0.7rem 0.8rem; }
+    .stat-label { font-size: 0.58rem; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; }
+    .stat-value { margin-top: 0.3rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9rem; color: #f1f5f9; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.68rem; min-width: 1700px; }
+    th { text-align: left; padding: 0.6rem 0.65rem; font-size: 0.56rem; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; border-bottom: 1px solid rgba(255,255,255,0.08); white-space: nowrap; }
+    td { padding: 0.6rem 0.65rem; border-bottom: 1px solid rgba(255,255,255,0.045); vertical-align: top; }
+    tr:hover td { background: rgba(255,255,255,0.025); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .muted { color: #64748b; }
+    .pod-name { color: #7dd3fc; word-break: break-all; }
+    .delta-down { color: #6ee7b7; }
+    .delta-up { color: #fca5a5; }
+    .badge { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; border: 1px solid; padding: 0.1rem 0.45rem; font-size: 0.58rem; white-space: nowrap; }
+    .badge-running { border-color: rgba(52,211,153,0.25); background: rgba(52,211,153,0.1); color: #6ee7b7; }
+    .badge-finished { border-color: rgba(148,163,184,0.2); background: rgba(148,163,184,0.08); color: #94a3b8; }
+    .badge-high { border-color: rgba(52,211,153,0.25); background: rgba(52,211,153,0.1); color: #6ee7b7; }
+    .badge-medium { border-color: rgba(251,191,36,0.25); background: rgba(251,191,36,0.1); color: #fde68a; }
+    .badge-low, .badge-none { border-color: rgba(148,163,184,0.2); background: rgba(148,163,184,0.08); color: #94a3b8; }
+    .badge-danger { border-color: rgba(251,113,133,0.3); background: rgba(127,29,29,0.25); color: #fda4af; }
+    .badge-warn { border-color: rgba(251,191,36,0.28); background: rgba(120,53,15,0.22); color: #fde68a; }
+    .risk-danger { color: #fda4af; }
+    .risk-warn { color: #fde68a; }
+    .risk-info { color: #7dd3fc; }
+    .warn-box { border: 1px solid rgba(251,191,36,0.22); background: rgba(120,53,15,0.18); border-radius: 0.75rem; padding: 0.7rem 0.9rem; font-size: 0.7rem; color: #fde68a; }
+    .error { border: 1px solid rgba(251,113,133,0.28); background: rgba(127,29,29,0.28); border-radius: 0.75rem; padding: 1rem; font-size: 0.8rem; color: #fecdd3; }
+    .empty { padding: 2.5rem; text-align: center; font-size: 0.75rem; color: #64748b; }
+    .foot { font-size: 0.64rem; color: #64748b; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <header style="border-bottom:1px solid rgba(255,255,255,0.05); backdrop-filter:blur(12px);">
+    <div class="header-inner">
+      <div class="header-left">
+        <a href="{% url 'pipeline-report' %}?start={{ start_raw }}&end={{ end_raw }}{% if data and data.selected_cluster_id %}&cluster_id={{ data.selected_cluster_id }}{% elif cluster_id_raw %}&cluster_id={{ cluster_id_raw }}{% endif %}" data-back class="btn">← 返回</a>
+        <div>
+          <p style="margin:0;font-size:0.58rem;letter-spacing:0.18em;text-transform:uppercase;color:#64748b;">Pipeline Detail</p>
+          <p style="margin:0.15rem 0 0;font-size:0.85rem;font-weight:600;color:#fff;">单条流水线 Pod 规格建议</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span style="font-size:0.7rem;color:#94a3b8;">{{ username }}</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main">
+    {% if error %}
+    <div class="error">{{ error }}</div>
+    {% else %}
+    <section class="panel hero">
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
+        <div style="min-width:0;">
+          <h1 class="mono">{{ data.pipeline }}</h1>
+          <p>
+            {% if data.summary.cluster_name %}{{ data.summary.cluster_name }} · {% endif %}
+            {{ data.range.start|fmt_epoch }} — {{ data.range.end|fmt_epoch }}
+            · 保留期 {{ data.retention_days }} 天
+          </p>
+        </div>
+        <div class="foot" style="text-align:right;">
+          <p style="margin:0;">request = P95 × 1.2</p>
+          <p style="margin:0.2rem 0 0;">limit = max(P99 × 1.5, 峰值 × 1.1)</p>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat"><p class="stat-label">Pod / Build</p><p class="stat-value">{{ data.summary.pod_count }} / {{ data.summary.build_count }}</p></div>
+        <div class="stat"><p class="stat-label">运行中 / 已结束</p><p class="stat-value">{{ data.summary.running }} / {{ data.summary.finished }}</p></div>
+        <div class="stat"><p class="stat-label">CPU request 当前 → 建议</p><p class="stat-value">{{ data.summary.cpu_request_cores|fmt_cpu }} → {{ data.summary.recommended_cpu_request_cores|fmt_cpu }}</p></div>
+        <div class="stat"><p class="stat-label">Memory request 当前 → 建议</p><p class="stat-value">{{ data.summary.memory_request_bytes|fmt_bytes }} → {{ data.summary.recommended_memory_request_bytes|fmt_bytes }}</p></div>
+        <div class="stat"><p class="stat-label">可释放 CPU / Memory</p><p class="stat-value"><span class="delta-down">{{ data.summary.cpu_release_cores|fmt_cpu }}</span> / <span class="delta-down">{{ data.summary.memory_release_bytes|fmt_bytes }}</span></p></div>
+        <div class="stat"><p class="stat-label">置信度 / 覆盖率</p><p class="stat-value"><span class="badge badge-{{ data.summary.confidence }}">{{ data.summary.confidence }}</span> {{ data.summary.coverage_pct|fmt_pct }}</p></div>
+        <div class="stat">
+          <p class="stat-label">OOM / Evicted / 重启 / 长 Pending</p>
+          <p class="stat-value">
+            <span class="risk-danger">{{ data.summary.oom_killed_pods }}</span> /
+            <span class="risk-danger">{{ data.summary.evicted_pods }}</span> /
+            <span class="risk-warn">{{ data.summary.restarted_pods }}</span> /
+            <span class="risk-warn">{{ data.summary.long_pending_pods }}</span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    {% if data.warnings %}
+    <div class="warn-box">
+      {% for warning in data.warnings %}<div>• {{ warning }}</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    <section class="panel" style="overflow:hidden;">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pod / Build</th>
+              <th>状态</th>
+              <th>生命周期</th>
+              <th>CPU P95 / P99 / 峰值</th>
+              <th>CPU request 当前 → 建议</th>
+              <th>CPU limit 当前 → 建议</th>
+              <th>Memory P95 / P99 / 峰值</th>
+              <th>Memory request 当前 → 建议</th>
+              <th>Memory limit 当前 → 建议</th>
+              <th>风险</th>
+              <th>置信度 / 样本</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pod in data.pods %}
+            <tr>
+              <td>
+                <a class="mono pod-name" href="{% url 'pod-detail' pod.pod_name %}?uid={{ pod.uid|urlencode }}&namespace={{ pod.namespace|urlencode }}&cluster={{ pod.cluster_id }}&start={{ pod.created_at }}&end={% if pod.ended_at %}{{ pod.ended_at }}{% else %}{{ data.range.end }}{% endif %}">{{ pod.pod_name }}</a>
+                <div class="muted mono" style="margin-top:0.15rem;font-size:0.6rem;">{{ pod.namespace }} · {{ pod.build_id|default:"无 build_id" }}</div>
+              </td>
+              <td>
+                {% if pod.status == "running" %}<span class="badge badge-running">运行中</span>{% else %}<span class="badge badge-finished">已结束</span>{% endif %}
+                {% if pod.partial %}<div class="muted" style="font-size:0.58rem;margin-top:0.2rem;">部分数据</div>{% endif %}
+              </td>
+              <td>
+                {% if pod.termination_reason %}
+                <div class="mono" style="font-size:0.62rem;color:{% if pod.oom_killed or pod.evicted %}#fda4af{% else %}#cbd5e1{% endif %};">{{ pod.termination_reason }}</div>
+                {% else %}
+                <span class="muted" style="font-size:0.62rem;">未知</span>
+                {% endif %}
+                <div style="display:flex;flex-wrap:wrap;gap:0.2rem;margin-top:0.2rem;">
+                  {% if pod.oom_killed %}<span class="badge badge-danger">OOMKilled</span>{% endif %}
+                  {% if pod.evicted %}<span class="badge badge-danger">Evicted</span>{% endif %}
+                  {% if pod.restart_count is not None %}
+                  <span class="badge {% if pod.high_restart %}badge-warn{% else %}badge-low{% endif %}">重启 {{ pod.restart_count }}</span>
+                  {% else %}
+                  <span class="muted" style="font-size:0.58rem;">重启未知</span>
+                  {% endif %}
+                  {% if pod.pending_seconds is not None %}
+                  <span class="badge {% if pod.long_pending %}badge-warn{% else %}badge-low{% endif %}">Pending {{ pod.pending_seconds|floatformat:0 }}s</span>
+                  {% else %}
+                  <span class="muted" style="font-size:0.58rem;">Pending 未知</span>
+                  {% endif %}
+                  {% if pod.exit_code is not None %}<span class="muted mono" style="font-size:0.58rem;">exit {{ pod.exit_code }}</span>{% endif %}
+                </div>
+                {% if pod.last_termination_reason %}
+                <div class="muted mono" style="font-size:0.58rem;margin-top:0.15rem;">上次 {{ pod.last_termination_reason }}</div>
+                {% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.cpu %}{{ pod.cpu.p95|fmt_cpu }} / {{ pod.cpu.p99|fmt_cpu }} / {{ pod.cpu.peak|fmt_cpu }}{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.cpu %}{{ pod.cpu.current_request|fmt_cpu }} → <span class="delta-down">{{ pod.cpu.recommended_request|fmt_cpu }}</span>{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.cpu %}{{ pod.cpu.current_limit|fmt_cpu }} → <span class="delta-down">{{ pod.cpu.recommended_limit|fmt_cpu }}</span>{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.memory %}{{ pod.memory.p95|fmt_bytes }} / {{ pod.memory.p99|fmt_bytes }} / {{ pod.memory.peak|fmt_bytes }}{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.memory %}{{ pod.memory.current_request|fmt_bytes }} → <span class="delta-down">{{ pod.memory.recommended_request|fmt_bytes }}</span>{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.memory %}{{ pod.memory.current_limit|fmt_bytes }} → <span class="delta-down">{{ pod.memory.recommended_limit|fmt_bytes }}</span>{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td>
+                {% for risk in pod.risks %}
+                <div class="risk-{{ risk.level }}" style="font-size:0.62rem;">{{ risk.label }}</div>
+                {% empty %}
+                <span class="muted">—</span>
+                {% endfor %}
+              </td>
+              <td>
+                <span class="badge badge-{{ pod.confidence }}">{{ pod.confidence }}</span>
+                <div class="muted mono" style="font-size:0.58rem;margin-top:0.2rem;">
+                  CPU {{ pod.cpu.sample_count|default:0 }} · MEM {{ pod.memory.sample_count|default:0 }}
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="11" class="empty">所选时间范围内没有该流水线的 Pod 记录。</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" style="padding:0.9rem 1rem;">
+      <p class="foot" style="margin:0;">
+        建议基于单个 Pod 的 P95/P99 计算；流水线合计是建议值求和，不代表同一时刻并发。
+        运行中 Pod 需要等结束后重新采集才能获得稳定 P95/P99。
+      </p>
+    </section>
+    {% endif %}
+  </main>
+  <script src="{% static 'pods/js/back.js' %}?v=2" defer></script>
+</body>
+</html>

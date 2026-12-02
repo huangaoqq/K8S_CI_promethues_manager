@@ -1,0 +1,234 @@
+{% load static %}
+{% load pods_format %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>流水线规格优化清单 · K8S CI Pod 资源看板</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; min-height: 100vh;
+      background:
+        radial-gradient(1000px 560px at 8% -10%, rgba(16,185,129,0.13), transparent 58%),
+        radial-gradient(820px 480px at 100% 0%, rgba(56,189,248,0.07), transparent 55%),
+        #070b14;
+      color: #e2e8f0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    a { color: inherit; text-decoration: none; }
+    .header-inner, .page-main { max-width: 1840px; margin: 0 auto; padding-left: 1.25rem; padding-right: 1.25rem; }
+    .header-inner { padding-top: 1rem; padding-bottom: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .header-left, .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }
+    .page-main { padding-bottom: 2rem; display: grid; gap: 1rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; height: 2.25rem; padding: 0 0.8rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: #cbd5e1; font-size: 0.72rem; transition: all 140ms ease; }
+    .btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .btn-primary { border-color: rgba(52,211,153,0.3); background: rgba(52,211,153,0.14); color: #a7f3d0; }
+    .panel { border: 1px solid rgba(255,255,255,0.08); background: rgba(2,6,23,0.6); border-radius: 1rem; box-shadow: 0 20px 60px rgba(0,0,0,0.18); }
+    .hero { position: relative; overflow: hidden; padding: 1.2rem; border-color: rgba(52,211,153,0.18); }
+    .hero::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(52,211,153,0.75), transparent); }
+    .hero h1 { margin: 0; font-size: 1.15rem; color: #fff; }
+    .hero p { margin: 0.4rem 0 0; font-size: 0.72rem; color: #64748b; }
+    .rule-box { margin-top: 0.8rem; border: 1px solid rgba(52,211,153,0.18); background: rgba(6,78,59,0.16); border-radius: 0.75rem; padding: 0.65rem 0.8rem; font-size: 0.68rem; line-height: 1.7; color: #a7f3d0; }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin-top: 1rem; }
+    @media (min-width: 1050px) { .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+    .stat { border: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.025); border-radius: 0.75rem; padding: 0.7rem 0.8rem; }
+    .stat-label { font-size: 0.58rem; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; }
+    .stat-value { margin-top: 0.3rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; color: #f1f5f9; }
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; padding: 0.9rem 1rem; }
+    .input { height: 2.25rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.3); padding: 0 0.7rem; font-size: 0.75rem; color: #e2e8f0; outline: none; }
+    .input:focus { border-color: rgba(52,211,153,0.5); box-shadow: 0 0 0 2px rgba(52,211,153,0.1); }
+    .search { min-width: 260px; flex: 1 1 280px; max-width: 460px; }
+    .preset { height: 2rem; padding: 0 0.65rem; border-radius: 0.4rem; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: #94a3b8; font-size: 0.68rem; }
+    .preset.active { border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.14); color: #a7f3d0; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.7rem; min-width: 1540px; }
+    th { text-align: left; padding: 0.6rem 0.7rem; font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.07em; color: #64748b; border-bottom: 1px solid rgba(255,255,255,0.08); white-space: nowrap; }
+    td { padding: 0.65rem 0.7rem; border-bottom: 1px solid rgba(255,255,255,0.045); vertical-align: top; }
+    tr:hover td { background: rgba(255,255,255,0.025); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .muted { color: #64748b; }
+    .pipeline { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #7dd3fc; font-weight: 500; }
+    .delta-down { color: #6ee7b7; }
+    .delta-up { color: #fca5a5; }
+    .danger { color: #fda4af; }
+    .warn { color: #fde68a; }
+    .badge { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; border: 1px solid; padding: 0.1rem 0.45rem; font-size: 0.6rem; white-space: nowrap; }
+    .badge-high { border-color: rgba(251,113,133,0.28); background: rgba(127,29,29,0.24); color: #fda4af; }
+    .badge-low { border-color: rgba(251,191,36,0.28); background: rgba(120,53,15,0.22); color: #fde68a; }
+    .badge-ok { border-color: rgba(148,163,184,0.18); background: rgba(148,163,184,0.07); color: #94a3b8; }
+    .badge-adjust { border-color: rgba(52,211,153,0.25); background: rgba(52,211,153,0.1); color: #6ee7b7; }
+    .warn-box { border: 1px solid rgba(251,191,36,0.22); background: rgba(120,53,15,0.18); border-radius: 0.75rem; padding: 0.7rem 0.9rem; font-size: 0.7rem; color: #fde68a; }
+    .error { border: 1px solid rgba(251,113,133,0.28); background: rgba(127,29,29,0.28); border-radius: 0.75rem; padding: 1rem; font-size: 0.8rem; color: #fecdd3; }
+    .empty { padding: 2.5rem; text-align: center; font-size: 0.75rem; color: #64748b; }
+    .foot { font-size: 0.64rem; color: #64748b; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <header style="border-bottom:1px solid rgba(255,255,255,0.05); backdrop-filter:blur(12px);">
+    <div class="header-inner">
+      <div class="header-left">
+        <a href="{% if data and data.selected_cluster_id %}/?cluster_id={{ data.selected_cluster_id }}{% elif cluster_id_raw %}/?cluster_id={{ cluster_id_raw }}{% else %}/{% endif %}" data-back class="btn">← 返回</a>
+        <div>
+          <p style="margin:0;font-size:0.58rem;letter-spacing:0.18em;text-transform:uppercase;color:#64748b;">Pipeline Spec Optimization</p>
+          <p style="margin:0.15rem 0 0;font-size:0.85rem;font-weight:600;color:#fff;">流水线规格优化清单</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span style="font-size:0.7rem;color:#94a3b8;">{{ username }}</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main">
+    {% if error %}
+    <div class="error">{{ error }}</div>
+    {% else %}
+    <section class="panel hero">
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
+        <div>
+          <h1>流水线规格优化清单</h1>
+          <p>
+            按 Pod 全生命周期峰值 / 当前 request 的百分比生成建议，仅统计已结束 Pod。
+            {% if data and data.selected_cluster_id %}· 集群 {{ selected_cluster_name|default:data.selected_cluster_id }}{% endif %}
+            {% if data %}· {{ data.range.start|fmt_epoch }} — {{ data.range.end|fmt_epoch }} · 保留期 {{ data.retention_days }} 天{% endif %}
+          </p>
+        </div>
+        <div class="foot" style="text-align:right;">
+          <p style="margin:0;">峰值 / request 超出安全区间 → request = 峰值 ÷ (建议值% / 100)</p>
+          <p style="margin:0.45rem 0 0;">
+            <a class="btn" href="{% url 'pipeline-specs-export' %}?start={% if data %}{{ data.range.start }}{% else %}{{ start_raw }}{% endif %}&end={% if data %}{{ data.range.end }}{% else %}{{ end_raw }}{% endif %}{% if data and data.selected_cluster_id %}&cluster_id={{ data.selected_cluster_id }}{% elif cluster_id_raw %}&cluster_id={{ cluster_id_raw }}{% endif %}{% if data and data.search %}&search={{ data.search|urlencode }}{% elif search %}&search={{ search|urlencode }}{% endif %}" download>下载 Excel</a>
+          </p>
+        </div>
+      </div>
+
+      {% if data %}
+      <div class="rule-box">
+        CPU 安全区间 {{ data.rule.cpu_min_pct|fmt_pct }} ~ {{ data.rule.cpu_max_pct|fmt_pct }}，目标比例 {{ data.rule.cpu_suggested_pct|fmt_pct }}；
+        Memory 安全区间 {{ data.rule.memory_min_pct|fmt_pct }} ~ {{ data.rule.memory_max_pct|fmt_pct }}，目标比例 {{ data.rule.memory_suggested_pct|fmt_pct }}。
+        触发后建议 request = 峰值 ÷ (目标比例% / 100)。
+      </div>
+      <div class="stat-grid">
+        <div class="stat"><p class="stat-label">流水线</p><p class="stat-value">{{ data.summary.pipelines }}</p></div>
+        <div class="stat"><p class="stat-label">已结束 Pod / 需调整</p><p class="stat-value">{{ data.summary.pods }} / <span class="delta-up">{{ data.summary.adjusted_pods }}</span></p></div>
+        <div class="stat"><p class="stat-label">CPU request 当前 → 建议</p><p class="stat-value">{{ data.summary.cpu_request_total|fmt_cpu }} → {{ data.summary.cpu_suggested_total|fmt_cpu }}</p></div>
+        <div class="stat"><p class="stat-label">Memory request 当前 → 建议</p><p class="stat-value">{{ data.summary.memory_request_total|fmt_bytes }} → {{ data.summary.memory_suggested_total|fmt_bytes }}</p></div>
+        <div class="stat"><p class="stat-label">可释放 CPU / Memory</p><p class="stat-value"><span class="delta-down">{{ data.summary.cpu_release|fmt_cpu }}</span> / <span class="delta-down">{{ data.summary.memory_release|fmt_bytes }}</span></p><p class="muted" style="margin-top:0.25rem;font-size:0.58rem;">需增加 {{ data.summary.cpu_increase|fmt_cpu }} / {{ data.summary.memory_increase|fmt_bytes }}</p></div>
+        <div class="stat"><p class="stat-label">缺数据 Pod</p><p class="stat-value">{{ data.summary.missing_pods }}</p></div>
+      </div>
+      {% endif %}
+    </section>
+
+    {% if data and data.warnings %}
+    <div class="warn-box">
+      {% for warning in data.warnings %}<div>• {{ warning }}</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    <section class="panel">
+      <form method="get" class="filter-bar">
+        <input type="hidden" name="start" value="{% if data %}{{ data.range.start }}{% else %}{{ start_raw }}{% endif %}">
+        <input type="hidden" name="end" value="{% if data %}{{ data.range.end }}{% else %}{{ end_raw }}{% endif %}">
+        <input type="hidden" name="cluster_id" value="{% if data and data.selected_cluster_id %}{{ data.selected_cluster_id }}{% else %}{{ cluster_id_raw }}{% endif %}">
+        <input class="input search" type="search" name="search" value="{% if data %}{{ data.search }}{% else %}{{ search }}{% endif %}" placeholder="搜索流水线 / Build ID / Pod（不区分大小写）">
+        <button class="btn btn-primary" type="submit">筛选</button>
+        <a class="btn" href="?start={{ start_raw }}&end={{ end_raw }}{% if data and data.selected_cluster_id %}&cluster_id={{ data.selected_cluster_id }}{% elif cluster_id_raw %}&cluster_id={{ cluster_id_raw }}{% endif %}">清除</a>
+        <span style="margin-left:auto;display:flex;gap:0.35rem;flex-wrap:wrap;">
+          {% for preset in range_presets %}
+          <a class="preset {% if preset.active %}active{% endif %}" href="?start={{ preset.start }}&end={{ preset.end }}{% if search %}&search={{ search|urlencode }}{% endif %}{% if data and data.selected_cluster_id %}&cluster_id={{ data.selected_cluster_id }}{% elif cluster_id_raw %}&cluster_id={{ cluster_id_raw }}{% endif %}">{{ preset.label }}</a>
+          {% endfor %}
+        </span>
+      </form>
+    </section>
+
+    <section class="panel" style="overflow:hidden;">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>流水线</th>
+              <th>集群</th>
+              <th>Pod名</th>
+              <th>CPU 峰值 / Req</th>
+              <th>CPU request 当前 → 建议</th>
+              <th>Memory 峰值 / Req</th>
+              <th>Memory request 当前 → 建议</th>
+              <th>触发（高 / 低）</th>
+              <th>调整状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pod in data.pod_rows %}
+            <tr>
+              <td>
+                <div class="pipeline mono" title="{{ pod.pipeline }}">{{ pod.pipeline }}</div>
+                <div class="muted mono" style="margin-top:0.15rem;font-size:0.6rem;">{{ pod.pipeline_raw|default:"pipeline 为空" }}</div>
+              </td>
+              <td class="mono muted">{{ pod.cluster_name }}</td>
+              <td>
+                <div class="mono" style="color:#7dd3fc;word-break:break-all;">{{ pod.pod_name }}</div>
+                <div class="muted mono" style="margin-top:0.15rem;font-size:0.6rem;">{{ pod.namespace }}{% if pod.build_id %} · {{ pod.build_id }}{% endif %}</div>
+                {% if pod.missing %}<div style="margin-top:0.2rem;"><span class="badge badge-low">缺 {{ pod.missing|join:" / " }}</span></div>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.cpu_peak_pct is not None %}{{ pod.cpu_peak_pct|fmt_pct }}{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.cpu_request is not None %}
+                  {{ pod.cpu_request|fmt_cpu }} →
+                  {% if pod.cpu_direction %}
+                    <span class="{% if pod.cpu_increase %}delta-up{% else %}delta-down{% endif %}">{{ pod.cpu_suggested_request|fmt_cpu }}</span>
+                    {% if pod.cpu_release %}<div class="delta-down" style="font-size:0.6rem;">释放 {{ pod.cpu_release|fmt_cpu }}</div>{% elif pod.cpu_increase %}<div class="delta-up" style="font-size:0.6rem;">增加 {{ pod.cpu_increase|fmt_cpu }}</div>{% endif %}
+                  {% else %}
+                    <span class="muted" style="font-size:0.6rem;">无需调整</span>
+                  {% endif %}
+                {% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.memory_peak_pct is not None %}{{ pod.memory_peak_pct|fmt_pct }}{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">
+                {% if pod.memory_request is not None %}
+                  {{ pod.memory_request|fmt_bytes }} →
+                  {% if pod.memory_direction %}
+                    <span class="{% if pod.memory_increase %}delta-up{% else %}delta-down{% endif %}">{{ pod.memory_suggested_request|fmt_bytes }}</span>
+                    {% if pod.memory_release %}<div class="delta-down" style="font-size:0.6rem;">释放 {{ pod.memory_release|fmt_bytes }}</div>{% elif pod.memory_increase %}<div class="delta-up" style="font-size:0.6rem;">增加 {{ pod.memory_increase|fmt_bytes }}</div>{% endif %}
+                  {% else %}
+                    <span class="muted" style="font-size:0.6rem;">无需调整</span>
+                  {% endif %}
+                {% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td>
+                <div style="font-size:0.62rem;">
+                  {% if pod.cpu_direction == "high" %}<span class="badge badge-high">CPU 高</span>{% elif pod.cpu_direction == "low" %}<span class="badge badge-low">CPU 低</span>{% endif %}
+                  {% if pod.memory_direction == "high" %}<span class="badge badge-high">MEM 高</span>{% elif pod.memory_direction == "low" %}<span class="badge badge-low">MEM 低</span>{% endif %}
+                  {% if not pod.adjusted %}<span class="badge badge-ok">无需调整</span>{% endif %}
+                </div>
+              </td>
+              <td>
+                {% if pod.adjusted %}<span class="badge badge-adjust">需调整</span>{% else %}<span class="badge badge-ok">无需调整</span>{% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="9" class="empty">没有匹配的已结束 Pod。请扩大时间范围、清空搜索，或确认 Agent 已完成采集。</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" style="padding:0.9rem 1rem;">
+      <p class="foot" style="margin:0;">
+        规则说明：峰值占比 = Pod 全生命周期 CPU/Memory 峰值 ÷ 当前 request × 100%。
+        高于最大安全阈值或低于最小安全阈值时，建议 request = 峰值 ÷ (建议值% / 100)。
+        清单只统计已结束 Pod；运行中 Pod 的峰值仍在变化，不参与本次建议。
+      </p>
+    </section>
+    {% endif %}
+  </main>
+  <script src="{% static 'pods/js/back.js' %}?v=2" defer></script>
+</body>
+</html>

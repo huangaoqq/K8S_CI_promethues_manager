@@ -1,0 +1,303 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Pod 资源详情 · CI Pod 资源看板</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    html { scrollbar-color: #334155 #0f172a; }
+    body {
+      background:
+        radial-gradient(1100px 600px at 8% -10%, rgba(14, 165, 233, 0.13), transparent 58%),
+        radial-gradient(900px 520px at 100% 0%, rgba(168, 85, 247, 0.09), transparent 55%),
+        #070b14;
+    }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.7); }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; border: 2px solid #0f172a; }
+    .chart-box { position: relative; height: 350px; }
+    @keyframes loading-sweep {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(420%); }
+    }
+    #loading-bar-inner { animation: loading-sweep 1.15s ease-in-out infinite; }
+    @keyframes pulse-soft {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+    .skeleton { animation: pulse-soft 1.6s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-200 antialiased selection:bg-sky-400/30">
+  <div id="loading-bar" class="fixed inset-x-0 top-0 z-50 hidden h-0.5 overflow-hidden bg-sky-500/15">
+    <div id="loading-bar-inner" class="h-full w-1/3 bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.8)]"></div>
+  </div>
+
+  <header class="border-b border-white/5 bg-[#070b14]/75 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex min-w-0 items-center gap-3">
+        <a href="{% if cluster_id %}/?cluster_id={{ cluster_id }}{% else %}/{% endif %}" data-back class="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-medium text-slate-300 transition hover:border-sky-400/30 hover:bg-sky-400/10 hover:text-sky-200">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          返回
+        </a>
+        <div class="min-w-0">
+          <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500">Pod Resource Detail</p>
+          <h1 id="pod-name-header" class="truncate font-mono text-sm font-semibold text-white">Pod 资源详情</h1>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="inline-flex h-9 items-center px-2 text-xs text-slate-400">{{ username }}</span>
+        <div class="text-right">
+          <p id="range-text" class="font-mono text-[11px] text-slate-400">—</p>
+          <p class="mt-0.5 text-[10px] text-slate-600">更新于 <span id="generated-at">—</span></p>
+        </div>
+        <button id="refresh-btn" type="button" class="inline-flex h-9 items-center gap-2 rounded-lg border border-sky-400/25 bg-sky-400/10 px-3.5 text-xs font-medium text-sky-200 transition hover:border-sky-300/40 hover:bg-sky-400/15">
+          <svg id="refresh-icon" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          刷新
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1600px] space-y-5 px-4 py-5 sm:px-6 lg:py-6">
+    <div id="loading-state" class="space-y-5">
+      <div class="skeleton h-28 rounded-2xl border border-white/5 bg-slate-900/60"></div>
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+      </div>
+      <div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <div class="skeleton h-[430px] rounded-2xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-[430px] rounded-2xl border border-white/5 bg-slate-900/60"></div>
+      </div>
+    </div>
+
+    <div id="detail-error" class="hidden rounded-xl border border-rose-400/30 bg-rose-950/30 p-5" role="alert" aria-live="polite">
+      <div class="flex items-start gap-3">
+        <svg class="mt-0.5 h-5 w-5 shrink-0 text-rose-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 9v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-medium text-rose-200">无法加载 Pod 时序数据</p>
+          <p data-error-message class="mt-1 break-words text-xs text-rose-200/80"></p>
+          <details data-error-detail-wrap class="mt-2 hidden">
+            <summary class="cursor-pointer text-[11px] text-rose-300/70">查看技术细节</summary>
+            <pre data-error-detail class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 p-2 font-mono text-[10px] text-rose-200/60"></pre>
+          </details>
+        </div>
+        <div class="flex shrink-0 flex-col gap-2">
+          <button id="retry-btn" type="button" class="rounded-lg border border-rose-300/25 bg-rose-400/10 px-3 py-1.5 text-xs font-medium text-rose-100 transition hover:bg-rose-400/20">重试</button>
+          <a href="{% if cluster_id %}/?cluster_id={{ cluster_id }}{% else %}/{% endif %}" data-back class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-center text-xs text-slate-300 transition hover:bg-white/10">返回</a>
+        </div>
+      </div>
+    </div>
+
+    <div id="detail-content" class="hidden space-y-5">
+      <section class="relative overflow-hidden rounded-2xl border border-sky-400/15 bg-slate-950/60 p-5 shadow-2xl shadow-sky-950/10">
+        <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/60 to-transparent"></div>
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-md border border-sky-400/20 bg-sky-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-sky-300">CI Build Pod</span>
+              <span id="pod-status"></span>
+              <span id="pod-data-source"></span>
+              <span id="live-refresh-note" class="hidden items-center gap-1.5 rounded-full border border-sky-400/20 bg-sky-400/10 px-2 py-0.5 text-[10px] font-medium text-sky-300">
+                <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400"></span>
+                实时刷新
+              </span>
+            </div>
+            <h2 id="pod-name" class="mt-3 break-all font-mono text-xl font-semibold tracking-tight text-white sm:text-2xl">—</h2>
+            <p class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+              <span>集群 <span id="pod-cluster" class="text-slate-300">—</span></span>
+              <span>命名空间 <span id="pod-namespace" class="font-mono text-slate-300">—</span></span>
+              <span>流水线 <span id="pod-pipeline" class="text-slate-300">—</span></span>
+              <span>Build ID <span id="pod-build-id" class="font-mono text-slate-300">—</span></span>
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+            <div class="rounded-xl border border-white/5 bg-white/[0.025] px-3 py-2">
+              <p class="text-[9px] uppercase tracking-wider text-slate-600">CPU Peak</p>
+              <p id="hero-cpu-pct" class="mt-1 font-mono text-sm font-semibold text-slate-200">—</p>
+            </div>
+            <div class="rounded-xl border border-white/5 bg-white/[0.025] px-3 py-2">
+              <p class="text-[9px] uppercase tracking-wider text-slate-600">Memory Peak</p>
+              <p id="hero-memory-pct" class="mt-1 font-mono text-sm font-semibold text-slate-200">—</p>
+            </div>
+            <div class="rounded-xl border border-white/5 bg-white/[0.025] px-3 py-2">
+              <p class="text-[9px] uppercase tracking-wider text-slate-600">CPU Request</p>
+              <p id="hero-cpu-request" class="mt-1 font-mono text-sm font-semibold text-slate-200">—</p>
+            </div>
+            <div class="rounded-xl border border-white/5 bg-white/[0.025] px-3 py-2">
+              <p class="text-[9px] uppercase tracking-wider text-slate-600">CPU Limit</p>
+              <p id="hero-cpu-limit" class="mt-1 font-mono text-sm font-semibold text-slate-200">—</p>
+            </div>
+            <div class="rounded-xl border border-white/5 bg-white/[0.025] px-3 py-2">
+              <p class="text-[9px] uppercase tracking-wider text-slate-600">Memory Request</p>
+              <p id="hero-memory-request" class="mt-1 font-mono text-sm font-semibold text-slate-200">—</p>
+            </div>
+            <div class="rounded-xl border border-white/5 bg-white/[0.025] px-3 py-2">
+              <p class="text-[9px] uppercase tracking-wider text-slate-600">Memory Limit</p>
+              <p id="hero-memory-limit" class="mt-1 font-mono text-sm font-semibold text-slate-200">—</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">Namespace</p>
+          <p id="info-namespace" class="mt-1.5 break-all font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">归属流水线</p>
+          <p id="info-pipeline" class="mt-1.5 truncate text-xs text-slate-200" title="">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">CPU Limit</p>
+          <p id="info-cpu-limit" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">Memory Limit</p>
+          <p id="info-memory-limit" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">创建时间</p>
+          <p id="info-created" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">结束时间</p>
+          <p id="info-ended" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">终止原因</p>
+          <p id="lifecycle-termination" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">退出码</p>
+          <p id="lifecycle-exit-code" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">重启次数</p>
+          <p id="lifecycle-restart" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">OOMKilled</p>
+          <p id="lifecycle-oom" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">Evicted</p>
+          <p id="lifecycle-evicted" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">Pending 时长</p>
+          <p id="lifecycle-pending" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+        </div>
+      </section>
+
+      <section id="lifecycle-detail" class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-start">
+          <div class="lg:w-48 lg:shrink-0">
+            <p class="text-[10px] uppercase tracking-wider text-slate-600">上次终止原因</p>
+            <p id="lifecycle-last-reason" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+          </div>
+          <div class="lg:w-52 lg:shrink-0">
+            <p class="text-[10px] uppercase tracking-wider text-slate-600">调度时间</p>
+            <p id="lifecycle-scheduled" class="mt-1.5 font-mono text-xs text-slate-200">—</p>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-[10px] uppercase tracking-wider text-slate-600">终止消息</p>
+            <p id="lifecycle-message" class="mt-1.5 break-words font-mono text-xs text-slate-400">—</p>
+          </div>
+        </div>
+      </section>
+
+      <div id="warning-box" class="hidden rounded-xl border border-amber-400/25 bg-amber-950/20 p-4">
+        <div class="flex items-start gap-3">
+          <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 8v4m0 4h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" stroke-linecap="round"/>
+          </svg>
+          <ul id="warning-list" class="space-y-1 text-xs text-amber-100/80"></ul>
+        </div>
+      </div>
+
+      <section class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <article class="relative overflow-hidden rounded-2xl border border-sky-400/15 bg-slate-950/60 p-4 shadow-2xl shadow-sky-950/10 sm:p-5">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/60 to-transparent"></div>
+          <header class="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="flex items-center gap-2 text-sm font-semibold text-white">
+                <span class="h-2 w-2 rounded-full bg-sky-400"></span>
+                CPU 使用时序
+              </h3>
+              <p id="cpu-subtitle" class="mt-1 text-[11px] text-slate-500">实际使用 vs limit</p>
+            </div>
+            <div class="text-right">
+              <p id="cpu-peak" class="font-mono text-xs font-semibold text-sky-200">—</p>
+              <p class="mt-0.5 text-[10px] text-slate-600">峰值 / limit</p>
+            </div>
+          </header>
+          <div class="chart-box">
+            <canvas id="cpu-chart" role="img" aria-label="CPU 使用时序图"></canvas>
+            <div id="cpu-empty" class="absolute inset-0 hidden items-center justify-center rounded-xl border border-dashed border-white/10 bg-slate-950/60">
+              <p class="text-xs text-slate-500">该时间范围没有 CPU 使用时序</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="relative overflow-hidden rounded-2xl border border-violet-400/15 bg-slate-950/60 p-4 shadow-2xl shadow-violet-950/10 sm:p-5">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/60 to-transparent"></div>
+          <header class="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="flex items-center gap-2 text-sm font-semibold text-white">
+                <span class="h-2 w-2 rounded-full bg-violet-400"></span>
+                Memory 使用时序
+              </h3>
+              <p id="memory-subtitle" class="mt-1 text-[11px] text-slate-500">实际使用 vs limit</p>
+            </div>
+            <div class="text-right">
+              <p id="memory-peak" class="font-mono text-xs font-semibold text-violet-200">—</p>
+              <p class="mt-0.5 text-[10px] text-slate-600">峰值 / limit</p>
+            </div>
+          </header>
+          <div class="chart-box">
+            <canvas id="memory-chart" role="img" aria-label="Memory 使用时序图"></canvas>
+            <div id="memory-empty" class="absolute inset-0 hidden items-center justify-center rounded-xl border border-dashed border-white/10 bg-slate-950/60">
+              <p class="text-xs text-slate-500">该时间范围没有 Memory 使用时序</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <footer class="flex flex-col gap-2 border-t border-white/5 py-5 text-[10px] text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+        <p>CPU 使用率由 rate(container_cpu_usage_seconds_total) 计算；Memory 使用 container_memory_working_set_bytes。</p>
+        <p class="font-mono">Peak computed inside selected window</p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="{% static 'pods/vendor/chart.umd.min.js' %}?v=8" defer></script>
+  <script src="{% static 'pods/vendor/chartjs-adapter-date-fns.bundle.min.js' %}?v=8" defer></script>
+  <script src="{% static 'pods/js/common.js' %}?v=10" defer></script>
+  <script>window.__CLUSTER_ID__ = "{{ cluster_id|escapejs }}";</script>
+  <script src="{% static 'pods/js/detail.js' %}?v=13" defer></script>
+  <script src="{% static 'pods/js/back.js' %}?v=2" defer></script>
+  <script>
+    window.__POD_NAME__ = "{{ pod_name|escapejs }}";
+  </script>
+</body>
+</html>

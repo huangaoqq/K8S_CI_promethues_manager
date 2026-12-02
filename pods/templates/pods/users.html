@@ -1,0 +1,269 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>用户管理 · K8S CI Pod 资源看板</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      background:
+        radial-gradient(1000px 560px at 10% -10%, rgba(14, 165, 233, 0.13), transparent 58%),
+        radial-gradient(820px 480px at 100% 0%, rgba(168, 85, 247, 0.08), transparent 55%),
+        #070b14;
+    }
+    .field-input, .field-select, .field-textarea {
+      width: 100%;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.3);
+      padding: 0.5rem 0.65rem;
+      font-size: 0.75rem;
+      color: #e2e8f0;
+      outline: none;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .field-input:focus, .field-select:focus, .field-textarea:focus {
+      border-color: rgba(56, 189, 248, 0.5);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.1);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      height: 2.25rem;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 0 0.8rem;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+      transition: all 140ms ease;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    .btn-primary {
+      border-color: rgba(56, 189, 248, 0.3);
+      background: rgba(56, 189, 248, 0.14);
+      color: #bae6fd;
+    }
+    .btn-primary:hover { background: rgba(56, 189, 248, 0.22); }
+    .btn-danger {
+      border-color: rgba(251, 113, 133, 0.25);
+      background: rgba(244, 63, 94, 0.1);
+      color: #fda4af;
+    }
+    .btn-danger:hover { background: rgba(244, 63, 94, 0.18); }
+    .panel { border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(2, 6, 23, 0.6); border-radius: 1rem; }
+    .check-line { display: flex; align-items: center; gap: 0.45rem; font-size: 0.72rem; color: #cbd5e1; }
+    .check-line input { accent-color: #38bdf8; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
+    th { text-align: left; padding: 0.65rem 0.75rem; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    td { padding: 0.7rem 0.75rem; border-bottom: 1px solid rgba(255, 255, 255, 0.045); vertical-align: top; }
+    tr:hover td { background: rgba(255, 255, 255, 0.025); }
+    .header-inner {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .header-left, .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .page-main {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 1.25rem 1rem 2rem;
+      display: grid;
+      gap: 1.25rem;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    @media (min-width: 768px) {
+      .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .span-2 { grid-column: span 2; }
+    }
+    @media (min-width: 1024px) {
+      .form-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1280px) {
+      .form-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    .span-all { grid-column: 1 / -1; }
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .table-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.375rem; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-200 antialiased">
+  <header class="border-b border-white/5 bg-[#070b14]/75 backdrop-blur-xl">
+    <div class="header-inner">
+      <div class="header-left">
+        <a href="/" data-back class="btn">← 返回</a>
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500">User Administration</p>
+          <h1 class="text-sm font-semibold text-white">用户与权限管理</h1>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="px-2 text-xs text-slate-400">{{ username }}</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main">
+    {% if notice %}
+    <div class="rounded-xl border border-emerald-400/25 bg-emerald-950/25 px-4 py-3 text-xs text-emerald-200">{{ notice }}</div>
+    {% endif %}
+    {% if error %}
+    <div class="rounded-xl border border-rose-400/25 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">{{ error }}</div>
+    {% endif %}
+
+    <section class="panel p-5">
+      <div class="section-head">
+        <div>
+          <h2 class="text-sm font-semibold text-white">{% if editing %}编辑用户：{{ editing.username }}{% else %}新建用户{% endif %}</h2>
+          <p class="mt-1 text-[11px] text-slate-500">新建用户与重置密码后，首次登录必须修改密码。</p>
+        </div>
+        {% if editing %}<a href="/manage/users/" class="btn">取消编辑</a>{% endif %}
+      </div>
+
+      <form method="post" class="form-grid cols-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="{% if editing %}update{% else %}create{% endif %}">
+        {% if editing %}<input type="hidden" name="user_id" value="{{ editing.id }}">{% endif %}
+
+        <div class="space-y-3">
+          <label class="block">
+            <span class="text-[11px] text-slate-400">用户名</span>
+            <input name="username" required {% if editing %}readonly{% endif %} value="{% if editing %}{{ editing.username }}{% endif %}"
+                   class="field-input mt-1.5 {% if editing %}opacity-60{% endif %}">
+          </label>
+          <label class="block">
+            <span class="text-[11px] text-slate-400">{% if editing %}重置密码（留空不修改）{% else %}初始密码{% endif %}</span>
+            <input name="password" type="password" autocomplete="new-password" {% if not editing %}required{% endif %}
+                   class="field-input mt-1.5" placeholder="至少 6 位">
+          </label>
+          <label class="check-line mt-1">
+            <input type="checkbox" name="is_superuser" {% if editing.is_superuser %}checked{% endif %}>
+            超级管理员（拥有全部权限，可管理用户与集群）
+          </label>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-[11px] font-medium text-slate-400">功能权限</p>
+          <label class="check-line"><input type="checkbox" name="can_view_dashboard" {% if editing and editing_profile.can_view_dashboard %}checked{% endif %}> 查看 Pod 看板</label>
+          <label class="check-line"><input type="checkbox" name="can_manage_categories" {% if editing and editing_profile.can_manage_categories %}checked{% endif %}> 创建/编辑资源分类</label>
+          <label class="check-line"><input type="checkbox" name="can_view_watermark" {% if editing and editing_profile.can_view_watermark %}checked{% endif %}> 查看集群调度水位</label>
+          <label class="check-line"><input type="checkbox" name="can_manage_alerts" {% if editing and editing_profile.can_manage_alerts %}checked{% endif %}> 配置告警</label>
+          <label class="check-line"><input type="checkbox" name="can_manage_retention" {% if editing and editing_profile.can_manage_retention %}checked{% endif %}> 修改数据保留时间</label>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-[11px] font-medium text-slate-400">可访问集群</p>
+          {% if clusters %}
+            {% for cluster in clusters %}
+            <label class="check-line">
+              <input type="checkbox" name="allowed_clusters" value="{{ cluster.id }}"
+                {% if editing and cluster in editing_profile.allowed_clusters.all %}checked{% endif %}>
+              {{ cluster.name }}{% if not cluster.enabled %}<span class="text-slate-600">（已停用）</span>{% endif %}
+            </label>
+            {% endfor %}
+          {% else %}
+          <p class="text-[11px] text-amber-300/80">还没有配置集群，请先到集群管理添加。</p>
+          {% endif %}
+        </div>
+
+        <div class="span-all">
+          <button type="submit" class="btn btn-primary">{% if editing %}保存修改{% else %}创建用户{% endif %}</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel overflow-hidden">
+      <div class="section-head px-5 py-4">
+        <h2 class="text-sm font-semibold text-white">用户列表</h2>
+        <span class="text-[11px] text-slate-500">{{ users|length }} 个账号</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>用户</th>
+              <th>角色 / 权限</th>
+              <th>可访问集群</th>
+              <th>状态</th>
+              <th class="text-right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for user in users %}
+            <tr>
+              <td>
+                <p class="font-mono text-xs font-medium text-slate-100">{{ user.username }}</p>
+                <p class="mt-0.5 text-[10px] text-slate-600">上次登录 {{ user.last_login|default:"从未" }}</p>
+              </td>
+              <td>
+                {% if user.is_superuser %}
+                <span class="inline-flex rounded border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300">超级管理员</span>
+                {% else %}
+                <div class="flex max-w-[280px] flex-wrap gap-1">
+                  {% if user.profile.can_view_dashboard %}<span class="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300">看板</span>{% endif %}
+                  {% if user.profile.can_manage_categories %}<span class="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300">分类</span>{% endif %}
+                  {% if user.profile.can_view_watermark %}<span class="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300">水位</span>{% endif %}
+                  {% if user.profile.can_manage_alerts %}<span class="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300">告警</span>{% endif %}
+                  {% if user.profile.can_manage_retention %}<span class="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300">保留期</span>{% endif %}
+                  {% if not user.profile.can_view_dashboard and not user.profile.can_manage_categories and not user.profile.can_view_watermark and not user.profile.can_manage_alerts and not user.profile.can_manage_retention %}
+                  <span class="text-[10px] text-slate-600">无权限</span>
+                  {% endif %}
+                </div>
+                {% endif %}
+              </td>
+              <td class="text-[11px] text-slate-400">
+                {% if user.is_superuser %}
+                全部集群
+                {% else %}
+                  {% for cluster in user.profile.allowed_clusters.all %}{{ cluster.name }}{% if not forloop.last %}、{% endif %}{% empty %}<span class="text-slate-600">未分配</span>{% endfor %}
+                {% endif %}
+              </td>
+              <td>
+                {% if user.profile.must_change_password %}
+                <span class="inline-flex rounded border border-amber-400/20 bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300">待改密</span>
+                {% else %}
+                <span class="inline-flex rounded border border-emerald-400/20 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] text-emerald-300">正常</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="table-actions">
+                  <a href="/manage/users/?edit={{ user.id }}" class="btn" style="height:1.9rem">编辑</a>
+                  {% if user.id != request.user.id %}
+                  <form method="post" action="/manage/users/" onsubmit="return confirm('确认删除用户 {{ user.username|escapejs }}？');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="user_id" value="{{ user.id }}">
+                    <button type="submit" class="btn btn-danger" style="height:1.9rem">删除</button>
+                  </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="py-8 text-center text-xs text-slate-500">还没有用户。</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="{% static 'pods/js/back.js' %}?v=2" defer></script>
+</body>
+</html>

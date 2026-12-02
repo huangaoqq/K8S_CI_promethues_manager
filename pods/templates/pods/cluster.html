@@ -1,0 +1,261 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>集群调度水位 · CI Pod 资源看板</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    html { scrollbar-color: #334155 #0f172a; }
+    body {
+      background:
+        radial-gradient(1100px 600px at 8% -10%, rgba(14, 165, 233, 0.13), transparent 58%),
+        radial-gradient(900px 520px at 100% 0%, rgba(245, 158, 11, 0.08), transparent 55%),
+        #070b14;
+    }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.7); }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; border: 2px solid #0f172a; }
+    .chart-box { position: relative; height: 430px; }
+    input[type="date"]::-webkit-calendar-picker-indicator,
+    input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(0.75); cursor: pointer; }
+    @keyframes loading-sweep {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(420%); }
+    }
+    #loading-bar-inner { animation: loading-sweep 1.15s ease-in-out infinite; }
+    @keyframes pulse-soft {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+    .skeleton { animation: pulse-soft 1.6s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-200 antialiased selection:bg-sky-400/30">
+  <div id="loading-bar" class="fixed inset-x-0 top-0 z-50 hidden h-0.5 overflow-hidden bg-sky-500/15">
+    <div id="loading-bar-inner" class="h-full w-1/3 bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.8)]"></div>
+  </div>
+  <input type="hidden" id="cluster-id" value="{{ selected_cluster_id|default:'' }}">
+
+  <header class="border-b border-white/5 bg-[#070b14]/75 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1700px] flex-col gap-3 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex min-w-0 items-center gap-3">
+        <a href="{% if selected_cluster_id %}/?cluster_id={{ selected_cluster_id }}{% else %}/{% endif %}" data-back class="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-medium text-slate-300 transition hover:border-sky-400/30 hover:bg-sky-400/10 hover:text-sky-200">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          返回
+        </a>
+        <div class="min-w-0">
+          <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500">Cluster Scheduling Watermark</p>
+          <h1 class="text-sm font-semibold tracking-tight text-white">集群 Pod 调度水位{% if selected_cluster_name %} · {{ selected_cluster_name }}{% endif %}</h1>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 h-9">
+          <span class="text-[10px] uppercase tracking-wider text-slate-500">开始</span>
+          <input id="watermark-start-date" type="date" class="bg-transparent font-mono text-xs text-slate-200 outline-none">
+        </label>
+        <label class="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 h-9">
+          <span class="text-[10px] uppercase tracking-wider text-slate-500">结束</span>
+          <input id="watermark-end-date" type="date" class="bg-transparent font-mono text-xs text-slate-200 outline-none">
+        </label>
+        <button id="load-btn" type="button" class="inline-flex h-9 items-center gap-2 rounded-lg border border-sky-400/25 bg-sky-400/10 px-3.5 text-xs font-medium text-sky-200 transition hover:border-sky-300/40 hover:bg-sky-400/15">
+          <svg id="load-icon" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          查询
+        </button>
+        <span class="inline-flex h-9 items-center px-2 text-xs text-slate-400">{{ username }}</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1700px] space-y-5 px-4 py-5 sm:px-6 lg:py-6">
+    <div id="agent-offline-banner" class="hidden rounded-xl border border-amber-400/25 bg-amber-950/20 p-4">
+      <div class="flex items-start gap-3">
+        <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 8v4m0 4h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <p class="text-xs font-medium text-amber-200">Agent 离线</p>
+          <p class="mt-1 text-[11px] text-amber-100/70">Watch、运行中采样、完成采集和告警可能不会继续。最后心跳：<span id="agent-last-heartbeat">—</span></p>
+        </div>
+      </div>
+    </div>
+
+    <section class="rounded-2xl border border-white/10 bg-slate-950/55 p-4 shadow-2xl shadow-black/20 backdrop-blur">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-white">集群调度水位</h2>
+          <p class="mt-1 text-[11px] text-slate-500">按全部非终态 Pod（Pending + Running）的 resource requests 总和 / 节点 allocatable 总和计算。数据由 Agent 按集群采样周期写入数据库，详情页只读周期采样。</p>
+        </div>
+        <div class="text-right">
+          <p id="range-text" class="font-mono text-[11px] text-slate-400">—</p>
+          <p class="mt-0.5 text-[10px] text-slate-600">更新于 <span id="generated-at">—</span></p>
+        </div>
+      </div>
+
+      {% if permissions.can_manage_alerts %}
+      <form id="watermark-settings-form" class="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+        <label class="block">
+          <span class="text-[10px] uppercase tracking-wider text-slate-500">采样周期（分钟）</span>
+          <input id="sample-interval-minutes" type="number" min="1" max="1440" step="1" class="mt-1 h-8 w-28 rounded-lg border border-white/10 bg-black/30 px-2 font-mono text-xs text-slate-200 outline-none focus:border-sky-400/50">
+        </label>
+        <label class="block">
+          <span class="text-[10px] uppercase tracking-wider text-slate-500">CPU 阈值 %</span>
+          <input id="chart-cpu-threshold" type="number" min="0" max="1000" step="0.1" placeholder="不设置" class="mt-1 h-8 w-24 rounded-lg border border-white/10 bg-black/30 px-2 font-mono text-xs text-slate-200 outline-none focus:border-sky-400/50">
+        </label>
+        <label class="block">
+          <span class="text-[10px] uppercase tracking-wider text-slate-500">MEM 阈值 %</span>
+          <input id="chart-memory-threshold" type="number" min="0" max="1000" step="0.1" placeholder="不设置" class="mt-1 h-8 w-24 rounded-lg border border-white/10 bg-black/30 px-2 font-mono text-xs text-slate-200 outline-none focus:border-sky-400/50">
+        </label>
+        <button id="watermark-settings-save" type="submit" class="h-8 rounded-lg border border-sky-400/25 bg-sky-400/10 px-3 text-xs font-medium text-sky-200 transition hover:border-sky-300/40 hover:bg-sky-400/15">保存设置</button>
+        <span id="watermark-settings-message" class="text-[11px] text-slate-500"></span>
+        <span class="ml-auto text-[10px] text-slate-600">阈值仅用于曲线高亮</span>
+      </form>
+      {% endif %}
+
+      <div id="warning-box" class="mt-3 hidden rounded-lg border border-amber-400/20 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200/80">
+        <ul id="warning-list" class="list-disc space-y-1 pl-4"></ul>
+      </div>
+      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/5 pt-3 text-[10px] text-slate-600">
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full bg-sky-400"></span>CPU requests / allocatable</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full bg-violet-400"></span>Memory requests / allocatable</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full border-t-2 border-red-500"></span>超过阈值部分加粗红色</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full border-t border-dashed border-rose-400"></span>CPU 阈值</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full border-t border-dashed border-amber-400"></span>Memory 阈值</span>
+        <span id="metric-style" class="ml-auto text-[10px] text-slate-600"></span>
+      </div>
+    </section>
+
+    <div id="error-box" class="hidden rounded-xl border border-rose-400/30 bg-rose-950/30 p-4" role="alert">
+      <div class="flex items-start gap-3">
+        <svg class="mt-0.5 h-5 w-5 shrink-0 text-rose-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 9v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-medium text-rose-200">水位数据加载失败</p>
+          <p data-error-message class="mt-1 break-words text-xs text-rose-200/80"></p>
+          <details data-error-detail-wrap class="mt-2 hidden">
+            <summary class="cursor-pointer text-[11px] text-rose-300/70">查看技术细节</summary>
+            <pre data-error-detail class="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 p-2 font-mono text-[10px] text-rose-200/60"></pre>
+          </details>
+        </div>
+        <button id="retry-btn" type="button" class="shrink-0 rounded-lg border border-rose-300/25 bg-rose-400/10 px-3 py-1.5 text-xs font-medium text-rose-100 transition hover:bg-rose-400/20">重试</button>
+      </div>
+    </div>
+
+    <div id="loading-state" class="space-y-5">
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+        <div class="skeleton h-20 rounded-xl border border-white/5 bg-slate-900/60"></div>
+      </div>
+      <div class="skeleton h-[480px] rounded-2xl border border-white/5 bg-slate-900/60"></div>
+    </div>
+
+    <div id="watermark-content" class="hidden space-y-5">
+      <section class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">CPU 峰值 / 日 Max</p>
+          <p id="stat-cpu-peak" class="mt-1.5 font-mono text-lg font-semibold text-sky-300">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">CPU 均值 / 日均</p>
+          <p id="stat-cpu-avg" class="mt-1.5 font-mono text-lg font-semibold text-sky-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">Memory 峰值 / 日 Max</p>
+          <p id="stat-memory-peak" class="mt-1.5 font-mono text-lg font-semibold text-violet-300">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">Memory 均值 / 日均</p>
+          <p id="stat-memory-avg" class="mt-1.5 font-mono text-lg font-semibold text-violet-200">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">采样点 / 天数</p>
+          <p id="stat-count" class="mt-1.5 font-mono text-lg font-semibold text-slate-300">—</p>
+        </div>
+        <div class="rounded-xl border border-white/5 bg-slate-950/50 px-4 py-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-600">告警状态</p>
+          <p id="stat-alert-state" class="mt-1.5 text-sm font-medium text-slate-300">—</p>
+        </div>
+      </section>
+
+      <section id="day-chart-section" class="grid grid-cols-1 gap-5">
+        <article class="relative overflow-hidden rounded-2xl border border-sky-400/15 bg-slate-950/60 p-4 shadow-2xl shadow-sky-950/10 sm:p-5">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/60 to-transparent"></div>
+          <header class="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-white">全 Pod 调度水位 · 单日</h3>
+              <p class="mt-1 text-[11px] text-slate-500">按 Agent 采样周期落库的点绘制，Pending + Running 统一口径</p>
+            </div>
+            <p class="text-[10px] text-slate-500">CPU / Memory requests ÷ allocatable</p>
+          </header>
+          <div class="chart-box">
+            <canvas id="watermark-chart-day" role="img" aria-label="单日全 Pod 调度水位图"></canvas>
+            <div id="chart-empty-day" class="absolute inset-0 hidden items-center justify-center rounded-xl border border-dashed border-white/10 bg-slate-950/60">
+              <p class="text-xs text-slate-500">该日期没有周期采样数据</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section id="range-chart-section" class="hidden grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <article class="relative overflow-hidden rounded-2xl border border-sky-400/15 bg-slate-950/60 p-4 shadow-2xl shadow-sky-950/10 sm:p-5">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/60 to-transparent"></div>
+          <header class="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-white">日 Max 水位曲线</h3>
+              <p class="mt-1 text-[11px] text-slate-500">每天采样最大值组合</p>
+            </div>
+            <p class="text-[10px] text-slate-500">CPU / Memory</p>
+          </header>
+          <div class="chart-box">
+            <canvas id="watermark-chart-range-max" role="img" aria-label="日 Max 调度水位图"></canvas>
+            <div id="chart-empty-range-max" class="absolute inset-0 hidden items-center justify-center rounded-xl border border-dashed border-white/10 bg-slate-950/60">
+              <p class="text-xs text-slate-500">所选范围没有日 Max 数据</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="relative overflow-hidden rounded-2xl border border-violet-400/15 bg-slate-950/60 p-4 shadow-2xl shadow-violet-950/10 sm:p-5">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/60 to-transparent"></div>
+          <header class="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-white">日 Avg 水位曲线</h3>
+              <p class="mt-1 text-[11px] text-slate-500">每天采样平均值组合</p>
+            </div>
+            <p class="text-[10px] text-slate-500">CPU / Memory</p>
+          </header>
+          <div class="chart-box">
+            <canvas id="watermark-chart-range-avg" role="img" aria-label="日 Avg 调度水位图"></canvas>
+            <div id="chart-empty-range-avg" class="absolute inset-0 hidden items-center justify-center rounded-xl border border-dashed border-white/10 bg-slate-950/60">
+              <p class="text-xs text-slate-500">所选范围没有日 Avg 数据</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <footer class="flex flex-col gap-2 border-t border-white/5 py-5 text-[10px] text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+        <p>水位口径：全部 Pod（Pending + Running）的 container resource requests 总和 / 集群节点 allocatable 总和。Agent 按每集群采样周期写入数据库；单日视图按采样点绘制，多日视图按每天 Max / Avg 聚合。图表阈值独立于后台告警，仅用于曲线高亮。</p>
+        <p class="font-mono">Cluster Scheduling Watermark</p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="{% static 'pods/vendor/chart.umd.min.js' %}?v=8" defer></script>
+  <script src="{% static 'pods/vendor/chartjs-adapter-date-fns.bundle.min.js' %}?v=8" defer></script>
+  <script src="{% static 'pods/js/common.js' %}?v=10" defer></script>
+  <script src="{% static 'pods/js/cluster.js' %}?v=15" defer></script>
+  <script src="{% static 'pods/js/back.js' %}?v=2" defer></script>
+</body>
+</html>

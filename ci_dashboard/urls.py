@@ -1,0 +1,77 @@
+from django.urls import path
+
+from pods import views
+
+urlpatterns = [
+    path("login/", views.login_page, name="login"),
+    path("logout/", views.logout_page, name="logout"),
+    path("password/change/", views.password_change, name="password-change"),
+    path("", views.dashboard_page, name="dashboard"),
+    path("pod/<str:pod_name>", views.pod_detail_page, name="pod-detail"),
+    path("category/<str:category_key>", views.category_page, name="category-detail"),
+    path("pipelines", views.pipeline_report_page, name="pipeline-report"),
+    path("pipelines/", views.pipeline_report_page),
+    path("pipeline", views.pipeline_detail_page, name="pipeline-detail"),
+    path("pipeline/", views.pipeline_detail_page),
+    path(
+        "pipeline-specs",
+        views.pipeline_specs_page,
+        name="pipeline-specs",
+    ),
+    path("pipeline-specs/", views.pipeline_specs_page),
+    path(
+        "pipeline-specs/export",
+        views.pipeline_specs_export,
+        name="pipeline-specs-export",
+    ),
+    path("capacity", views.capacity_page, name="capacity"),
+    path("capacity/", views.capacity_page),
+    path(
+        "api/capacity_llm_settings",
+        views.capacity_llm_settings,
+        name="api-capacity-llm-settings",
+    ),
+    path("api/capacity_llm_settings/", views.capacity_llm_settings),
+    path(
+        "api/capacity_llm_analysis",
+        views.capacity_llm_analysis,
+        name="api-capacity-llm-analysis",
+    ),
+    path("api/capacity_llm_analysis/", views.capacity_llm_analysis),
+    path("cluster", views.cluster_page, name="cluster"),
+    path("healthz", views.healthz, name="healthz"),
+    path("manage/clusters/", views.cluster_admin_page, name="cluster-admin"),
+    path("manage/users/", views.user_admin_page, name="user-admin"),
+    path("api/pod_summary", views.pod_summary, name="api-pod-summary"),
+    path("api/pod_summary/", views.pod_summary),
+    path("api/pod_detail", views.pod_detail, name="api-pod-detail"),
+    path("api/pod_detail/", views.pod_detail),
+    path(
+        "api/pipeline_optimization_rule",
+        views.pipeline_optimization_rule,
+        name="api-pipeline-optimization-rule",
+    ),
+    path(
+        "api/pipeline_optimization_rule/",
+        views.pipeline_optimization_rule,
+    ),
+    path("api/settings", views.pod_settings, name="api-settings"),
+    path("api/settings/", views.pod_settings),
+    path("api/categories", views.categories, name="api-categories"),
+    path("api/categories/", views.categories),
+    path("api/categories/<int:category_id>", views.category_detail, name="api-category-detail"),
+    path("api/categories/<int:category_id>/", views.category_detail),
+    path("api/cluster_watermark", views.cluster_watermark, name="api-cluster-watermark"),
+    path("api/cluster_watermark/", views.cluster_watermark),
+    path("api/alert_settings", views.alert_settings, name="api-alert-settings"),
+    path("api/alert_settings/", views.alert_settings),
+    path(
+        "api/watermark_sample_settings",
+        views.watermark_sample_settings,
+        name="api-watermark-sample-settings",
+    ),
+    path(
+        "api/watermark_sample_settings/",
+        views.watermark_sample_settings,
+    ),
+]

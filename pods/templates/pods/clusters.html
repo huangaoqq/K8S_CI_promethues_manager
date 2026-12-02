@@ -1,0 +1,305 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>集群管理 · K8S CI Pod 资源看板</title>
+  <link rel="stylesheet" href="{% static 'pods/css/tailwind.css' %}?v=8">
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      background:
+        radial-gradient(1000px 560px at 10% -10%, rgba(14, 165, 233, 0.13), transparent 58%),
+        radial-gradient(820px 480px at 100% 0%, rgba(16, 185, 129, 0.07), transparent 55%),
+        #070b14;
+    }
+    .field-input, .field-select, .field-textarea {
+      width: 100%;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.3);
+      padding: 0.5rem 0.65rem;
+      font-size: 0.75rem;
+      color: #e2e8f0;
+      outline: none;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .field-input:focus, .field-select:focus, .field-textarea:focus {
+      border-color: rgba(56, 189, 248, 0.5);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.1);
+    }
+    .field-textarea { min-height: 4.5rem; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      height: 2.25rem;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 0 0.8rem;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+      transition: all 140ms ease;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    .btn-primary { border-color: rgba(56, 189, 248, 0.3); background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
+    .btn-primary:hover { background: rgba(56, 189, 248, 0.22); }
+    .btn-danger { border-color: rgba(251, 113, 133, 0.25); background: rgba(244, 63, 94, 0.1); color: #fda4af; }
+    .btn-danger:hover { background: rgba(244, 63, 94, 0.18); }
+    .panel { border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(2, 6, 23, 0.6); border-radius: 1rem; }
+    .check-line { display: flex; align-items: center; gap: 0.45rem; font-size: 0.72rem; color: #cbd5e1; }
+    .check-line input { accent-color: #38bdf8; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
+    th { text-align: left; padding: 0.65rem 0.75rem; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    td { padding: 0.7rem 0.75rem; border-bottom: 1px solid rgba(255, 255, 255, 0.045); vertical-align: top; }
+    tr:hover td { background: rgba(255, 255, 255, 0.025); }
+    .hint { font-size: 0.62rem; color: #64748b; margin-top: 0.25rem; }
+    .header-inner {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .header-left, .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .page-main {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 1.25rem 1rem 2rem;
+      display: grid;
+      gap: 1.25rem;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    @media (min-width: 768px) {
+      .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .span-2 { grid-column: span 2; }
+    }
+    @media (min-width: 1024px) {
+      .form-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1280px) {
+      .form-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    .span-all { grid-column: 1 / -1; }
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .table-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.375rem; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-200 antialiased">
+  <header class="border-b border-white/5 bg-[#070b14]/75 backdrop-blur-xl">
+    <div class="header-inner">
+      <div class="header-left">
+        <a href="/" data-back class="btn">← 返回</a>
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500">Cluster Administration</p>
+          <h1 class="text-sm font-semibold text-white">被采集集群管理</h1>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="px-2 text-xs text-slate-400">{{ username }}</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main">
+    {% if notice %}
+    <div class="rounded-xl border border-emerald-400/25 bg-emerald-950/25 px-4 py-3 text-xs text-emerald-200">{{ notice }}</div>
+    {% endif %}
+    {% if error %}
+    <div class="rounded-xl border border-rose-400/25 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">{{ error }}</div>
+    {% endif %}
+
+    <section class="panel p-5">
+      <div class="section-head">
+        <div>
+          <h2 class="text-sm font-semibold text-white">{% if editing %}编辑集群：{{ editing.name }}{% else %}新增集群{% endif %}</h2>
+          <p class="mt-1 text-[11px] text-slate-500">Agent 会按启用的集群逐个建立 Watch 连接；新增或修改后需要重启 Agent 进程生效。</p>
+        </div>
+        {% if editing %}<a href="/manage/clusters/" class="btn">取消编辑</a>{% endif %}
+      </div>
+
+      <form method="post" class="form-grid cols-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="{% if editing %}update{% else %}create{% endif %}">
+        <input type="hidden" name="verify_ssl" value="0">
+        <input type="hidden" name="enabled" value="0">
+        <input type="hidden" name="is_default" value="0">
+        {% if editing %}<input type="hidden" name="cluster_id" value="{{ editing.id }}">{% endif %}
+
+        <label class="block">
+          <span class="text-[11px] text-slate-400">集群名称 *</span>
+          <input name="name" required value="{% if editing %}{{ editing.name }}{% endif %}" class="field-input mt-1.5" placeholder="prod-shanghai">
+        </label>
+
+        <label class="block">
+          <span class="text-[11px] text-slate-400">K8S 认证方式 *</span>
+          <select name="auth_mode" class="field-select mt-1.5">
+            {% for value, label in auth_choices %}
+            <option value="{{ value }}"{% if editing.auth_mode == value or not editing and value == "token" %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <label class="block span-2">
+          <span class="text-[11px] text-slate-400">API Server 地址</span>
+          <input name="api_server" value="{% if editing %}{{ editing.api_server }}{% endif %}" class="field-input mt-1.5" placeholder="https://10.0.0.10:6443">
+          <p class="hint">Bearer Token 模式下必填；in-cluster 模式留空。</p>
+        </label>
+
+        <label class="block span-2">
+          <span class="text-[11px] text-slate-400">Bearer Token{% if editing %}（留空表示不修改）{% endif %}</span>
+          <input name="bearer_token" type="password" autocomplete="new-password" class="field-input mt-1.5" placeholder="{% if editing and editing.has_token %}已保存，留空保持不变{% else %}粘贴 ServiceAccount Token{% endif %}">
+          <p class="hint">数据库中加密保存，接口和页面不会回显。</p>
+        </label>
+
+        <label class="block span-2">
+          <span class="text-[11px] text-slate-400">Prometheus URL（可选）</span>
+          <input name="prometheus_url" value="{% if editing %}{{ editing.prometheus_url }}{% endif %}" class="field-input mt-1.5" placeholder="留空使用 config.yaml 的中央 Prometheus">
+        </label>
+
+        <label class="block">
+          <span class="text-[11px] text-slate-400">Prometheus 集群标签名</span>
+          <input name="prometheus_cluster_label" value="{% if editing %}{{ editing.prometheus_cluster_label }}{% endif %}" class="field-input mt-1.5" placeholder="cluster">
+        </label>
+
+        <label class="block">
+          <span class="text-[11px] text-slate-400">Prometheus 集群标签值</span>
+          <input name="prometheus_cluster_value" value="{% if editing %}{{ editing.prometheus_cluster_value }}{% endif %}" class="field-input mt-1.5" placeholder="prod-shanghai">
+          <p class="hint">标签名和值同时填写时，查询会追加该 matcher。</p>
+        </label>
+
+        <label class="block">
+          <span class="text-[11px] text-slate-400">Prometheus 用户名（可选）</span>
+          <input name="prometheus_username" autocomplete="off" value="{% if editing %}{{ editing.prometheus_username }}{% endif %}" class="field-input mt-1.5" placeholder="Basic Auth 用户名">
+        </label>
+
+        <label class="block">
+          <span class="text-[11px] text-slate-400">Prometheus 密码{% if editing %}（留空表示不修改）{% endif %}</span>
+          <input name="prometheus_password" type="password" autocomplete="new-password" class="field-input mt-1.5" placeholder="{% if editing and editing.has_prometheus_password %}已保存，留空保持不变{% else %}Basic Auth 密码{% endif %}">
+          <p class="hint">仅当该集群 Prometheus 需要 Basic Auth 时填写，数据库中加密保存。</p>
+        </label>
+
+        <label class="block span-2">
+          <span class="text-[11px] text-slate-400">命名空间（每行一个，留空为全部）</span>
+          <textarea name="namespaces" class="field-textarea mt-1.5" placeholder="ci-jobs&#10;build-system">{% if editing %}{{ editing.namespaces|join:", " }}{% endif %}</textarea>
+        </label>
+
+        <div class="flex flex-col justify-end gap-2">
+          <label class="check-line"><input type="checkbox" name="verify_ssl" value="1" {% if not editing or editing.verify_ssl %}checked{% endif %}> 校验 API Server TLS 证书</label>
+          <label class="check-line"><input type="checkbox" name="enabled" value="1" {% if not editing or editing.enabled %}checked{% endif %}> 启用该集群（Agent 采集）</label>
+          <label class="check-line"><input type="checkbox" name="is_default" value="1" {% if editing and editing.is_default %}checked{% endif %}> 设为默认集群（主页及子页默认进入）</label>
+        </div>
+
+        <div class="span-all">
+          <button type="submit" class="btn btn-primary">{% if editing %}保存修改{% else %}创建集群{% endif %}</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel overflow-hidden">
+      <div class="section-head px-5 py-4">
+        <h2 class="text-sm font-semibold text-white">集群列表</h2>
+        <span class="text-[11px] text-slate-500">{{ clusters|length }} 个集群</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>集群</th>
+              <th>认证 / 地址</th>
+              <th>Prometheus</th>
+              <th>采集范围</th>
+              <th>状态</th>
+              <th class="text-right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cluster in clusters %}
+            <tr>
+              <td>
+                <p class="text-xs font-medium text-slate-100">
+                  {{ cluster.name }}
+                  {% if cluster.is_default %}<span class="ml-1 rounded border border-amber-400/25 bg-amber-400/10 px-1 py-0.5 text-[9px] text-amber-300">默认</span>{% endif %}
+                </p>
+                <p class="mt-0.5 text-[10px] text-slate-600">#{{ cluster.id }}</p>
+              </td>
+              <td>
+                <p class="text-[11px] text-slate-300">{{ cluster.get_auth_mode_display }}</p>
+                <p class="mt-0.5 max-w-[260px] truncate font-mono text-[10px] text-slate-500" title="{{ cluster.api_server }}">{{ cluster.api_server|default:"in-cluster" }}</p>
+                <p class="mt-0.5 text-[10px] {% if cluster.has_token %}text-emerald-400/80{% else %}text-slate-600{% endif %}">{% if cluster.has_token %}Token 已加密保存{% elif cluster.auth_mode == "in_cluster" %}使用 ServiceAccount{% else %}未保存 Token{% endif %}</p>
+              </td>
+              <td>
+                {% if cluster.prometheus_url %}
+                <p class="max-w-[220px] truncate font-mono text-[10px] text-slate-300" title="{{ cluster.prometheus_url }}">{{ cluster.prometheus_url }}</p>
+                {% else %}
+                <p class="text-[10px] text-slate-500">使用中央 Prometheus</p>
+                {% endif %}
+                {% if cluster.prometheus_cluster_label %}
+                <p class="mt-0.5 font-mono text-[10px] text-sky-300/80">{{ cluster.prometheus_cluster_label }}={{ cluster.prometheus_cluster_value }}</p>
+                {% endif %}
+                {% if cluster.prometheus_username %}
+                <p class="mt-0.5 text-[10px] text-slate-500">Basic Auth：{{ cluster.prometheus_username }}{% if cluster.has_prometheus_password %} · 密码已加密保存{% endif %}</p>
+                {% endif %}
+              </td>
+              <td>
+                <p class="max-w-[240px] text-[10px] text-slate-400">命名空间：{% if cluster.namespaces %}{{ cluster.namespaces|join:", " }}{% else %}全部{% endif %}</p>
+              </td>
+              <td>
+                {% if cluster.enabled %}
+                <span class="inline-flex rounded border border-emerald-400/20 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] text-emerald-300">已启用</span>
+                {% else %}
+                <span class="inline-flex rounded border border-slate-400/15 bg-slate-400/10 px-1.5 py-0.5 text-[10px] text-slate-400">已停用</span>
+                {% endif %}
+                <p class="mt-1 text-[10px] text-slate-600">最后 Watch：{{ cluster.last_watch_at|default:"—" }}</p>
+                {% if cluster.last_error %}
+                <p class="mt-1 max-w-[220px] break-words text-[10px] text-rose-300/80">{{ cluster.last_error }}</p>
+                {% endif %}
+              </td>
+              <td>
+                <div class="table-actions">
+                  <a href="/manage/clusters/?edit={{ cluster.id }}" class="btn" style="height:1.9rem">编辑</a>
+                  <form method="post" action="/manage/clusters/">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="test">
+                    <input type="hidden" name="cluster_id" value="{{ cluster.id }}">
+                    <button type="submit" class="btn" style="height:1.9rem">测试连接</button>
+                  </form>
+                  <form method="post" action="/manage/clusters/">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="toggle">
+                    <input type="hidden" name="cluster_id" value="{{ cluster.id }}">
+                    <button type="submit" class="btn" style="height:1.9rem">{% if cluster.enabled %}停用{% else %}启用{% endif %}</button>
+                  </form>
+                  <form method="post" action="/manage/clusters/" onsubmit="return confirm('确认删除集群 {{ cluster.name|escapejs }}？');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="cluster_id" value="{{ cluster.id }}">
+                    <button type="submit" class="btn btn-danger" style="height:1.9rem">删除</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="py-8 text-center text-xs text-slate-500">还没有集群，请在上方添加。</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="{% static 'pods/js/back.js' %}?v=2" defer></script>
+</body>
+</html>
